@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url'
 import { bridge } from './server/bridge.mjs'
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'YUEZHI_AI_')
+  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), [
+    'YUEZHI_AI_',
+    'YUEZHI_WECHAT_',
+  ])
   function setup(server) {
     server.middlewares.use(bridge(env))
   }

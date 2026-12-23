@@ -3,6 +3,7 @@ import { originalsTest } from './originals.mjs'
 import { overlayTest } from './overlay.mjs'
 import { designTest } from './design.mjs'
 import { aiTest } from './ai.mjs'
+import { htmlTest } from './html.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -220,6 +221,7 @@ try {
   await overlayTest({ page, browser, shots, url })
   await designTest({ page, shots, url })
   await aiTest({ page, shots, url })
+  await htmlTest({ browser, shots, url })
   await page.goto(url + '#library')
   await page.locator('.gallery').waitFor()
   for (const width of [320, 390, 720, 768, 980, 1366]) {

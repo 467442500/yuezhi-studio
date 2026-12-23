@@ -1,19 +1,22 @@
-import { asDataURL, asset } from './asset'
+import { asset } from './asset'
 import { useEffect, useState } from 'react'
-import { Download, Copy, Check, Clipboard, ExternalLink, TriangleAlert } from 'lucide-react'
+import {
+  Download,
+  Copy,
+  Check,
+  Clipboard,
+  ExternalLink,
+  TriangleAlert,
+  CloudUpload,
+} from 'lucide-react'
 import { Dialog } from './ui'
 import { type Picture } from './model'
-import { allPhotos, replacePhotos, walk, container, type Article } from './article'
-import { esc, articleBody, standalone } from './effects'
+import { allPhotos, walk, container, type Article } from './article'
+import { articleBody, standalone } from './effects'
 import { prepareWechat, supported, type WechatExport, type WechatCopy } from './wechatImages'
 
-async function inline(p: Picture): Promise<Picture> {
-  const source = asset(p.src)
-  if (source.startsWith('data:')) return source === p.src ? p : { ...p, src: source }
-  const r = await fetch(p.src)
-  if (!r.ok) throw new Error('无法读取照片')
-  return { ...p, src: await asDataURL(await r.blob()) }
-}
+import { inlineArticle, withLinks, validLink, writeArticle } from './wechatCopy'
+
 function CopyReport({ copies }: { copies: WechatCopy[] }) {
   return (
     <details className="wx-copies">
@@ -53,16 +56,15 @@ function download(w: Article) {
   a.click()
   setTimeout(() => URL.revokeObjectURL(a.href), 30000)
 }
-function validLink(s?: string) {
-  return s && /^https:\/\/mmbiz\.qpic\.cn\/[^\s<>"']+$/.test(s)
-}
 export function Export({
   work,
   close,
+  sync,
   onSave,
 }: {
   work: Article
   close: () => void
+  sync: () => void
   onSave: (p: Picture[]) => void
 }) {
   const [local, ready] = useState<Article>(),
@@ -77,9 +79,15 @@ export function Export({
   const [flatten, setFlatten] = useState(false)
   const [links, update] = useState(pictures.map((p) => p.wx || ''))
   useEffect(() => {
-    Promise.all(allPhotos(work).map(inline))
-      .then((photos) => ready(replacePhotos(work, photos)))
-      .catch(() => error('读取示例照片失败，请检查页面连接后重新打开导出。'))
+    const controller = new AbortController()
+    inlineArticle(work, controller.signal)
+      .then((doc) => {
+        if (!controller.signal.aborted) ready(doc)
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) error('读取示例照片失败，请检查页面连接后重新打开导出。')
+      })
+    return () => controller.abort()
   }, [work])
   const external = links.every((l) => validLink(l.trim()))
   const [prepared, setPrepared] = useState<WechatExport>()
@@ -104,17 +112,12 @@ export function Export({
       })
     return () => controller.abort()
   }, [local, external, attempt])
-  const candidate =
-    local && external
-      ? replacePhotos(
-          local,
-          allPhotos(local).map((p, i) => ({ ...p, src: links[i].trim() })),
-        )
-      : prepared?.doc
+  const candidate = local && external ? withLinks(local, links) : prepared?.doc
   const mode = flatten ? 'expanded' : 'interactive'
   // An offline HTML file embeds images. The draft API counts HTML with hosted URLs.
   const html = candidate && external ? articleBody(candidate, mode) : ''
-  const tooLarge = html.length >= 20000 || new Blob([html]).size >= 1000000
+  const htmlSize = [...html].length
+  const tooLarge = htmlSize >= 20000 || new Blob([html]).size >= 1000000
   const issues =
     prepared && !external
       ? allPhotos(prepared.doc).flatMap((p, i) =>
@@ -126,29 +129,8 @@ export function Export({
     setCopied('')
     error('')
     try {
-      const text =
-        type === 'static'
-          ? articleBody(candidate, 'static')
-          : external
-            ? html
-            : articleBody(candidate, mode)
-      if (type === 'source') await navigator.clipboard.writeText(text)
-      else {
-        const withoutPhotos = replacePhotos(
-          candidate,
-          pictures.map((p) => ({ ...p, src: '' })),
-        )
-        const fallback =
-          articleBody(withoutPhotos, 'static')
-            .replace(/<[^>]*>/g, ' ')
-            .trim() || esc(work.title)
-        await navigator.clipboard.write([
-          new ClipboardItem({
-            'text/html': new Blob([text], { type: 'text/html' }),
-            'text/plain': new Blob([fallback], { type: 'text/plain' }),
-          }),
-        ])
-      }
+      if (type === 'source') await navigator.clipboard.writeText(articleBody(candidate, mode))
+      else await writeArticle(candidate, type === 'static' ? 'static' : mode)
       setCopied(type)
       if (external && links.length && links.some((url, i) => url !== pictures[i].wx)) {
         onSave(pictures.map((p, i) => (links[i] ? { ...p, wx: links[i].trim() } : p)))
@@ -160,20 +142,37 @@ export function Export({
   return (
     <Dialog title="导出整篇文章" onClose={close} size="export-dialog">
       <div className="export-body">
-        <h3>保存完整文章</h3>
-        <p>包含标题、署名、正文和所有嵌套互动，下载后可离线阅读。</p>
-        {pictures.some((p) => p.original) && (
-          <p className="sub">原图会完整嵌入网页，文件可能较大。分享前请留意照片中的位置等信息。</p>
-        )}
-        <button disabled={!local} className="primary wide" onClick={() => local && download(local)}>
-          <Download />
-          {local ? '下载整篇网页' : '正在整理照片…'}
-        </button>
-        <hr />
-        <h3>
-          复制整篇正文到公众号 <small>试验版</small>
-        </h3>
-        <p>微信的标题和署名需另填。粘贴正文后请保存草稿，用手机检查图片和交互。</p>
+        <h3>复制整篇正文到公众号</h3>
+        <p>
+          两种方式都包含全部图文。互动版保留嵌套效果，静态版展开内容。标题、署名和封面需在微信另填。
+        </p>
+        <div className="export-options">
+          {(['interactive', 'static'] as const).map((type, i) => (
+            <button
+              key={type}
+              className={i ? 'secondary' : 'primary'}
+              disabled={!candidate}
+              onClick={() => copy(type)}
+            >
+              {copied === type ? <Check /> : <Clipboard />}
+              {copied === type ? '已复制' : i ? '复制静态图文' : '复制互动正文'}
+            </button>
+          ))}
+        </div>
+        <div className="foot-actions">
+          <button disabled={!candidate} onClick={() => copy('source')}>
+            <Copy size={15} />
+            {copied === 'source' ? '已复制源码' : '复制 HTML 源码'}
+          </button>
+          <a rel="noreferrer" href="https://mp.weixin.qq.com/" target="_blank">
+            打开公众号后台
+            <ExternalLink size={15} />
+          </a>
+        </div>
+        <div role="status">
+          {copied && '已写入剪贴板，请到目标位置粘贴。'}
+          {problem}
+        </div>
         {hasFold && (
           <label className="wx-flat">
             <input
@@ -231,7 +230,7 @@ export function Export({
         {issues.length > 0 && (
           <details className="image-issues">
             <summary>{issues.length} 张图片不符合微信正文图片接口要求</summary>
-            <p>这些小图保留原格式。使用微信正文图片接口时，需要另备 JPG 或 PNG。</p>
+            <p>复制时保留小图原格式。选择本机草稿同步时，会自动生成 JPG 或 PNG 副本。</p>
             <ul>
               {issues.map((line) => (
                 <li key={line}>{line}</li>
@@ -247,7 +246,7 @@ export function Export({
                 ? (links.some((l) => l) ? '地址不完整，仍使用内嵌照片。' : '正在使用内嵌照片。') +
                   '微信可能过滤内嵌图片。填齐微信图片地址后可检查草稿正文长度。'
                 : '互动正文 ' +
-                  html.length.toLocaleString() +
+                  htmlSize.toLocaleString() +
                   ' 字符。' +
                   (tooLarge
                     ? '微信草稿接口要求正文少于 2 万字符且小于 1 MB。'
@@ -255,33 +254,28 @@ export function Export({
             </span>
           </div>
         )}
-        <div className="export-options">
-          {(['interactive', 'static'] as const).map((type, i) => (
-            <button
-              key={type}
-              className="secondary"
-              disabled={!candidate}
-              onClick={() => copy(type)}
-            >
-              {copied === type ? <Check /> : <Clipboard />}
-              {copied === type ? '已复制' : i ? '复制静态图文' : '复制互动正文'}
-            </button>
-          ))}
-        </div>
-        <div className="foot-actions">
-          <button disabled={!candidate} onClick={() => copy('source')}>
-            <Copy size={15} />
-            {copied === 'source' ? '已复制源码' : '复制 HTML 源码'}
+        <hr />
+        <div className="wx-more">
+          <button className="secondary wide" onClick={sync}>
+            <CloudUpload />
+            同步到公众号草稿箱
           </button>
-          <a rel="noreferrer" href="https://mp.weixin.qq.com/" target="_blank">
-            打开公众号后台
-            <ExternalLink size={15} />
-          </a>
+          <p>可选。首次使用需在本机配置公众号，支持同步标题、署名和封面。</p>
         </div>
-        <div role="status">
-          {copied && '已写入剪贴板，请到目标位置粘贴。'}
-          {problem}
-        </div>
+        <hr />
+        <h3>保存完整文章</h3>
+        <p>包含标题、署名、正文和所有嵌套互动，下载后可离线阅读。</p>
+        {pictures.some((p) => p.original) && (
+          <p className="sub">原图会完整嵌入网页，文件可能较大。分享前请留意照片中的位置等信息。</p>
+        )}
+        <button
+          disabled={!local}
+          className="secondary wide"
+          onClick={() => local && download(local)}
+        >
+          <Download />
+          {local ? '下载整篇网页' : '正在整理照片…'}
+        </button>
       </div>
     </Dialog>
   )

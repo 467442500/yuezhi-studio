@@ -14,7 +14,6 @@ function imageBytes(p: Picture) {
   const padding = src.endsWith('==') ? 2 : src.endsWith('=') ? 1 : 0
   return ((src.length - src.indexOf(',') - 1) * 3) / 4 - padding
 }
-const needsCopy = (p: Picture) => imageBytes(p) >= LIMIT
 export const supported = (p: Picture) => /^data:image\/(jpeg|png);base64,/.test(p.src)
 
 interface Encoded {
@@ -140,11 +139,18 @@ async function compress(p: Picture, signal: AbortSignal): Promise<Encoded> {
   }
 }
 
+export async function prepareCover(photo: Picture, signal: AbortSignal) {
+  if (imageBytes(photo) < LIMIT && supported(photo)) return photo.src
+  return (await compress(photo, signal)).src
+}
+
 export async function prepareWechat(
   local: Article,
   signal: AbortSignal,
   progress: (done: number, total: number) => void,
+  forUpload = false,
 ): Promise<WechatExport> {
+  const needsCopy = (p: Picture) => imageBytes(p) >= LIMIT || (forUpload && !supported(p))
   const pictures = allPhotos(local)
   const copies: WechatCopy[] = []
   const cache = new Map<string, Encoded>()
@@ -162,7 +168,7 @@ export async function prepareWechat(
       pictures[index] = { ...p, src: encoded.src, original: undefined }
     } catch {
       signal.throwIfAborted()
-      throw new Error(`第 ${index + 1} 张图片「${p.name}」处理失败，请重试或填写微信图片地址。`)
+      throw new Error(`第 ${index + 1} 张图片「${p.name}」处理失败，请换图或重试。`)
     }
   }
   return { doc: copies.length ? replacePhotos(local, pictures) : local, copies }

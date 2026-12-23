@@ -1,6 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { generate } from './model.mjs'
+import { createWechat } from './wechat.mjs'
 import { applyPlan, reason, structure } from '../src/ai/protocol.ts'
 import { createArticle } from '../src/article.ts'
 
@@ -24,6 +25,7 @@ async function body(req) {
 // The browser owns the document. Each explicit connection pairs a single tab
 // with local clients. The server only relays requests while that tab is polling.
 export function bridge(env) {
+  const wechat = createWechat(env)
   const sessions = new Map()
   const drafts = new Map()
   let busy = false
@@ -147,6 +149,9 @@ export function bridge(env) {
     res.on('close', () => controller.abort())
     try {
       const data = await body(req)
+      if (route.startsWith('wechat/')) {
+        return send(await wechat(route.slice('wechat/'.length), data, controller.signal))
+      }
       if (route === 'status') return send({ direct: !!env.YUEZHI_AI_URL })
       if (route !== 'write') return send(await relay(route, data, port, controller.signal))
       if (busy) throw Error('已有文章正在生成，请稍后再试。')

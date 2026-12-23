@@ -15,6 +15,7 @@ import {
   Trash2,
   Copy,
   FilePenLine,
+  FileUp,
   X,
   ChevronRight,
 } from 'lucide-react'
@@ -33,12 +34,15 @@ import {
   type Article,
 } from './article'
 import { Editor } from './Editor'
+import { ImportDialog } from './html/ImportDialog'
 import { post } from './ai/client'
 import { applyPlan, reason } from './ai/protocol'
 import aiExample from '../examples/夏日放映厅.json?raw'
 import './style.css'
 import './composer.css'
 import './folds.css'
+import './wechat.css'
+import './html/import.css'
 
 const groups = [
   ['全部效果', LayoutGrid],
@@ -70,6 +74,7 @@ function Library() {
   const [view, route] = useState({ page: location.hash.slice(1) || 'library' })
   const { page } = view
   const [active, setActive] = useState<Article>()
+  const [importing, setImporting] = useState(false)
   const [works, list] = useState<Article[]>([])
   const [saved, save] = useState<Kind[]>(() => recalled('yz-fav', []))
   const [moving, play] = useState(() =>
@@ -240,6 +245,10 @@ function Library() {
               <CircleHelp />
               <span>使用指南</span>
             </button>
+            <button className="secondary html-open" onClick={() => setImporting(true)}>
+              <FileUp size={17} />
+              导入 HTML
+            </button>
             <button
               className="primary"
               onClick={() => {
@@ -269,6 +278,9 @@ function Library() {
                 <a href="#ai">用 AI 写整篇</a>，或
                 <a href="#new">新建文章</a>自己排版，试试
                 <a href="#overlay">在图片上叠加轮播</a>。
+                <a className="compact-demo" href="#demo">
+                  整篇示例
+                </a>
               </p>
             )}
           </div>
@@ -436,12 +448,14 @@ function Library() {
         <Preview work={preview} close={() => showPreview(undefined)} use={() => start(preview)} />
       )}
 
+      {importing && <ImportDialog close={() => setImporting(false)} />}
       {help && (
         <Dialog title="使用指南" onClose={() => setHelp(false)}>
           <div className="guide">
             <h3>01　从文章开始</h3>
             <p>
-              点「新建文章」开始写，或打开「整篇示例」直接改。效果库的「使用同款」会把这个效果放在新文章里。
+              点「新建文章」开始写，或用「导入
+              HTML」继续编辑已有网页。编辑器的「添加组件」也可以把网页正文插入当前文章。
             </p>
             <h3>02　换成你的内容</h3>
             <p>
@@ -453,9 +467,11 @@ function Library() {
             </p>
             <h3>04　带走作品</h3>
             <p>
-              下载包含图片的互动网页，或复制到公众号后台试排。微信可能会过滤图片和部分互动，保存草稿后请在手机预览。
+              点「复制整篇到公众号」，一次复制正文、图片和互动。将内容粘贴到微信正文区，另填标题、署名和封面。用「导出整篇」可下载完整网页或复制静态图文。
             </p>
-            <p>作品和照片只保存在当前浏览器。清理数据前请先备份。这里不会登录或代为发布公众号。</p>
+            <p>
+              可选用本机服务配置自己的公众号。点「同步草稿箱」确认后才会上传文章和图片，不会自动发布。微信可能过滤部分互动，保存后请在手机预览。
+            </p>
           </div>
           <button className="primary wide" onClick={() => setHelp(false)}>
             知道了

@@ -1,4 +1,5 @@
-import type { Article, Block } from './article'
+import { allPhotos, replacePhotos, type Article, type Block } from './article'
+import { structure } from './ai/protocol'
 import { asset } from './asset'
 import {
   blockStyle,
@@ -259,7 +260,19 @@ export function fullArticle(a: Article, mode: Output = 'interactive') {
   return `<article style="max-width:677px;margin:0 auto;overflow-wrap:anywhere"><h1 style="${title}font-size:23px;line-height:1.45;margin:0 0 10px">${esc(a.title)}</h1>${a.author ? `<p style="font-size:14px;color:${a.theme?.accent ?? '#596e93'};margin:0 0 20px">${esc(a.author)}</p>` : ''}${articleBody(a, mode)}</article>`
 }
 export function standalone(a: Article) {
-  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(a.title)}</title><style>${foldStyles}</style><body style="margin:28px auto;padding:0 16px;font:16px/1.6 sans-serif;max-width:540px;color:#202026;overflow-wrap:anywhere">${fullArticle(a)}</body></html>`
+  // Store only editable settings. Reference the actual rendered images instead of
+  // duplicating base64 bytes, filenames, account links or draft identifiers.
+  const photos = allPhotos(a)
+  const indexed = replacePhotos(
+    a,
+    photos.map((p, i) => ({ ...p, id: 'm' + i, src: 'yz-photo:' + i })),
+  )
+  const settings = esc(JSON.stringify(structure(indexed)))
+  const body = fullArticle(indexed).replace(
+    /(src|href)="yz-photo:(\d+)"/g,
+    (_, attr, i) => `${attr}="${esc(asset(photos[Number(i)].src))}" data-yz-photo="m${i}"`,
+  )
+  return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(a.title)}</title><meta name="yuezhi-article-v1" content="${settings}"><style>${foldStyles}</style><body style="margin:28px auto;padding:0 16px;font:16px/1.6 sans-serif;max-width:540px;color:#202026;overflow-wrap:anywhere">${body}</body></html>`
 }
 
 // Layer geometry is relative to the underlying image, independent of the reader's width.

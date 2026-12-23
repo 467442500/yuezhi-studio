@@ -10,6 +10,8 @@ import {
   ImagePlus,
   Palette as Paint,
   Download,
+  CloudUpload,
+  FileUp,
   CheckCheck,
   Plus,
   Copy,
@@ -42,6 +44,7 @@ import {
   cloneBlock,
   makeBlock,
   allWorks,
+  allPhotos,
   getList,
   walk,
   move,
@@ -63,6 +66,9 @@ import { Art } from './Art'
 import { EffectFields } from './EffectFields'
 import { OverlayStage, OverlayFields } from './Overlay'
 import { Export } from './Export'
+import { QuickCopy } from './QuickCopy'
+import { DraftSync } from './DraftSync'
+import { ImportDialog } from './html/ImportDialog'
 import { Assistant } from './ai/Assistant'
 import { applyPlan } from './ai/protocol'
 import type { Apply } from './ai/client'
@@ -75,7 +81,7 @@ const basics = [
   ['image', '图片', ImagePlus],
   ['divider', '分隔线', Minus],
 ] as const
-function Palette({ add }: { add: (k: Component) => void }) {
+function Palette({ add, onImport }: { add: (k: Component) => void; onImport: () => void }) {
   return (
     <>
       <div className="basics">
@@ -85,6 +91,10 @@ function Palette({ add }: { add: (k: Component) => void }) {
             {name}
           </button>
         ))}
+        <button aria-label="导入 HTML" onClick={onImport} title="从 HTML 导入文章或插入正文">
+          <FileUp />
+          导入 HTML
+        </button>
       </div>
       <h3>互动效果</h3>
       <div className="effects-grid mini">
@@ -678,19 +688,34 @@ export function Editor({ initial }: { initial: Article }) {
             <a className="my-work" href="#works">
               我的作品
             </a>
-            <button className="secondary" onClick={() => show('preview')}>
+            <button
+              className="secondary preview-action"
+              aria-label="整篇预览"
+              onClick={() => show('preview')}
+            >
               <Eye />
-              整篇预览
+              <span>整篇预览</span>
             </button>
             <button
-              className="primary"
+              className="secondary export-action"
+              aria-label="导出整篇"
               onClick={() => show('export')}
               disabled={!!invalid}
-              title={invalid}
+              title={invalid || '更多导出方式和草稿同步'}
             >
               <Download />
-              导出整篇
+              <span>导出整篇</span>
             </button>
+            <button
+              className="secondary draft-action"
+              disabled={!!invalid}
+              title={invalid || '使用本机配置同步到公众号草稿箱'}
+              onClick={() => show('draft')}
+            >
+              <CloudUpload />
+              同步草稿箱
+            </button>
+            <QuickCopy work={doc} invalid={invalid} />
           </div>
         </div>
       </header>
@@ -737,7 +762,13 @@ export function Editor({ initial }: { initial: Article }) {
           />
           {tab === 'add' ? (
             <>
-              <Palette add={add} />
+              <Palette
+                add={add}
+                onImport={() => {
+                  destination(afterSelection)
+                  show('html')
+                }}
+              />
               <button className="secondary wide existing" onClick={openWorks}>
                 <FolderOpen />
                 从我的作品插入
@@ -987,12 +1018,28 @@ export function Editor({ initial }: { initial: Article }) {
           onClose={() => show('')}
           size="component-picker"
         >
-          <Palette add={(k) => addMany([newBlock(k)], insertion.parent, insertion.at)} />
+          <Palette
+            add={(k) => addMany([newBlock(k)], insertion.parent, insertion.at)}
+            onImport={() => show('html')}
+          />
           <button className="secondary wide existing" onClick={openWorks}>
             <FolderOpen />
             从我的作品插入
           </button>
         </Dialog>
+      )}
+      {modal === 'html' && (
+        <ImportDialog
+          close={() => show('')}
+          insert={
+            doc.blocks.length || doc.title || doc.author
+              ? (source) => {
+                  addMany(source.blocks.map(cloneBlock), insertion.parent, insertion.at)
+                  setPanel('paper')
+                }
+              : undefined
+          }
+        />
       )}
       {modal === 'works' && (
         <Dialog title="插入已有作品的正文" onClose={() => show('')}>
@@ -1025,10 +1072,15 @@ export function Editor({ initial }: { initial: Article }) {
         />
       )}
       {modal === 'preview' && <Reader doc={doc} close={() => show('')} />}
+      {modal === 'draft' && <DraftSync key={doc.updated} work={doc} close={() => show('')} />}
       {modal === 'export' && (
         <Export
+          key={allPhotos(doc)
+            .map((p) => p.id)
+            .join('/')}
           work={doc}
           close={() => show('')}
+          sync={() => show('draft')}
           onSave={(photos) => update(replacePhotos(doc, photos))}
         />
       )}

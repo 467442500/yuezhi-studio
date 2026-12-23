@@ -1,0 +1,306 @@
+/* Article actions and the optional local WeChat connection. */
+.edit-bar .draft-action {
+  color: #117651;
+  box-shadow: inset 0 0 0 1px #c5e5d8;
+}
+.edit-bar .draft-action:hover {
+  color: #116648;
+  background: #edfaf4;
+  box-shadow: inset 0 0 0 1px #9adbc1;
+}
+.copy-notice {
+  display: flex;
+  gap: 12px;
+  position: fixed;
+  top: 78px;
+  right: 22px;
+  align-items: flex-start;
+  padding: 16px;
+  max-width: min(380px, calc(100vw - 24px));
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 10px 32px #2120471c;
+  font-size: 14px;
+  z-index: 10;
+  overflow-wrap: anywhere;
+}
+.copy-notice > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--primary);
+}
+.copy-notice.copied > svg,
+.wx-complete > svg {
+  color: #138958;
+}
+.copy-notice.failed > svg {
+  color: currentColor;
+}
+.copy-notice .icon {
+  flex: none;
+  margin: -7px -7px 0 auto;
+}
+.copy-notice p,
+.draft-dialog p,
+.wx-more p {
+  color: #646575;
+  font-size: 13px;
+  line-height: 1.75;
+  margin: 5px 0 0;
+}
+.copy-notice a,
+.wx-setup a {
+  color: var(--primary);
+  font-weight: 550;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.copy-notice a {
+  margin-top: 7px;
+  font-size: 13px;
+}
+.export-options .primary {
+  flex: 1.2;
+  padding-inline: 8px;
+}
+.wx-more {
+  text-align: center;
+}
+.wx-more .secondary {
+  color: #117651;
+}
+.draft-dialog {
+  width: min(498px, 94vw);
+}
+.draft-dialog .wide {
+  margin-top: 14px;
+}
+.draft-dialog [role='alert'] {
+  color: #a93128;
+  margin-top: 10px;
+}
+.draft-dialog .dialog-head {
+  margin-bottom: 15px;
+}
+.wx-account {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 18px;
+  padding: 12px;
+  background: #f0f8f4;
+  border-radius: 10px;
+  font-size: 13px;
+  color: #126749;
+}
+.wx-account .text-btn {
+  margin-left: auto;
+  color: #126749;
+  font-size: 13px;
+  gap: 3px;
+}
+.wx-setup {
+  font-size: 14px;
+  color: #343542;
+  line-height: 1.75;
+}
+.wx-setup ol {
+  padding-left: 21px;
+  margin: 14px 0 6px;
+}
+.wx-setup li + li {
+  margin-top: 9px;
+}
+.wx-setup li::marker {
+  color: var(--primary);
+  font-weight: 650;
+}
+.wx-setup code {
+  display: block;
+  background: #f5f5fa;
+  padding: 10px 12px;
+  border-radius: 8px;
+  margin-top: 6px;
+  font-size: 13px;
+  user-select: all;
+  color: #343346;
+}
+.wx-form {
+  border: none;
+  display: grid;
+  gap: 13px;
+  padding: 0;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wx-form label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  font-weight: 550;
+  font-size: 13px;
+}
+.wx-form input,
+.wx-form select,
+.wx-form textarea {
+  border-radius: 9px;
+  font-size: 14px;
+  min-width: 0;
+  width: 100%;
+  border: 1px solid #dedfe8;
+  background: #fff;
+  padding: 8px 10px;
+  font-weight: 400;
+  color: #242538;
+  font-family: inherit;
+  resize: vertical;
+}
+.wx-form select {
+  height: 40px;
+  text-overflow: ellipsis;
+}
+.wx-cover,
+.wx-pair {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+.wx-cover label,
+.wx-pair label {
+  flex: 1;
+}
+.wx-cover img {
+  width: 80px;
+  height: 56px;
+  object-fit: cover;
+  border-radius: 8px;
+}
+.wx-cover button {
+  min-width: 0;
+  padding-inline: 10px;
+}
+.wx-explain {
+  margin-top: 12px;
+}
+.wx-explain .wx-warning {
+  color: #935909;
+  background: #fff6e5;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+.wx-help {
+  margin-top: 16px;
+  color: #67687a;
+  font-size: 13px;
+}
+.wx-help summary {
+  cursor: pointer;
+}
+.wx-help .wx-setup {
+  margin-top: 14px;
+}
+.wx-complete {
+  padding: 14px 8px 4px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.wx-complete h3 {
+  font-size: 18px;
+  margin: 12px 0 8px;
+}
+.wx-complete a {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: center;
+}
+.wx-spin {
+  animation: wx-rotate 1s linear infinite;
+}
+@keyframes wx-rotate {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .wx-spin {
+    animation: none;
+  }
+}
+@media (max-width: 1050px) {
+  .edit-bar .my-work {
+    display: none;
+  }
+}
+@media (max-width: 920px) {
+  .edit-bar .saved {
+    display: none;
+  }
+  .composer .edit-bar .header-actions button {
+    padding-inline: 11px;
+  }
+}
+@media (max-width: 760px) {
+  .edit-bar .draft-action {
+    display: none;
+  }
+}
+@media (max-width: 535px) {
+  .copy-target {
+    display: none;
+  }
+  .copy-notice {
+    right: 12px;
+    top: 67px;
+  }
+  .composer .edit-bar .header-actions button {
+    min-width: 0;
+    padding-inline: 8px;
+  }
+  .composer .edit-bar .header-actions > button svg {
+    display: none;
+  }
+  .composer .edit-bar .header-actions .copy-notice .icon svg {
+    display: block;
+  }
+  .wx-form input,
+  .wx-form select,
+  .wx-form textarea {
+    font-size: 16px;
+  }
+  .wx-cover img {
+    width: 55px;
+    height: 45px;
+  }
+}
+@media (max-width: 380px) {
+  .composer .edit-bar .header-actions .export-action span,
+  .composer .edit-bar .header-actions .preview-action span {
+    display: none;
+  }
+  .composer .edit-bar .header-actions .export-action svg,
+  .composer .edit-bar .header-actions .preview-action svg {
+    display: block;
+  }
+  .export-options button {
+    font-size: 13px;
+  }
+  .export-options button svg {
+    display: none;
+  }
+  .wx-account {
+    padding: 9px;
+    gap: 5px;
+    font-size: 12px;
+  }
+  .wx-cover img {
+    width: 38px;
+  }
+  .wx-cover,
+  .wx-pair {
+    gap: 6px;
+  }
+}
