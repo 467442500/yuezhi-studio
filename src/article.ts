@@ -1,10 +1,12 @@
 import { createStore, del, set, values } from 'idb-keyval'
+import type { Font, Placement, TextRole, Theme } from './design'
 import {
   createWork,
   defaultPhotos,
   meta,
   validate,
-  shownPhotos,
+  workPhotos,
+  replaceWorkPhotos,
   type Work,
   type Picture,
   type Kind,
@@ -14,17 +16,22 @@ export type Item =
   | {
       kind: 'text'
       content: string
+      role?: TextRole
+      font?: Font
+      leading?: number
+      tracking?: number
       size: number
       bold: boolean
       align: 'left' | 'center' | 'right'
       color: string
     }
   | { kind: 'image'; photo: Picture; caption: string }
-  | { kind: 'divider' }
+  | { kind: 'divider'; color?: string }
 export interface Block {
   id: string
   item: Item
   children: Block[]
+  appearance?: Placement
   space: number
 }
 export interface Article {
@@ -32,6 +39,7 @@ export interface Article {
   id: string
   title: string
   author: string
+  theme?: Theme
   blocks: Block[]
   updated: number
 }
@@ -61,7 +69,15 @@ export function block(item: Item): Block {
 export function makeBlock(k: Component): Block {
   switch (k) {
     case 'text':
-      return block({ kind: k, content: '', size: 16, bold: false, align: 'left', color: '#252632' })
+      return block({
+        kind: k,
+        role: 'body',
+        content: '',
+        size: 16,
+        bold: false,
+        align: 'left',
+        color: '#252632',
+      })
     case 'image':
       return block({ kind: k, photo: defaultPhotos('roll')[0], caption: '' })
     case 'divider':
@@ -189,7 +205,7 @@ function pictures(item: Item) {
     case 'letter':
       return []
     default:
-      return shownPhotos(item)
+      return workPhotos(item)
   }
 }
 export function allPhotos(a: Article) {
@@ -209,7 +225,7 @@ export function replacePhotos(a: Article, photos: Picture[]): Article {
         : item.kind === 'image'
           ? { ...item, photo: updated[0] }
           : 'photos' in item
-            ? { ...item, photos: [...updated, ...item.photos.slice(count)] }
+            ? replaceWorkPhotos(item, updated)
             : item,
       children: b.children.map(apply),
     }

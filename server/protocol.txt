@@ -1,0 +1,30 @@
+跃纸创作协议 v1
+只输出一个 JSON 对象。文字是纯文本，不写 HTML、代码、外链、Markdown、文件路径或图片数据。
+整篇创作传 {"version":1,"title":"标题","author":"署名","theme":"山野手记","blocks":[...]}，需要 title 与至少一个组件。
+修改传 {"version":1,"title":"新标题","theme":"蓝调杂志","ops":[...]}，title、author、theme、ops 均可省略未改变的项，不传 blocks。改写已有段落用 update，保持未指定部分和图片不变。
+theme 可选 简洁日常、山野手记、暖色来信、蓝调杂志 或完整对象 {accent,ink,font,size,leading,tracking}。字号 13～22，行距 1.2～2.5，字距 0～5。换整篇风格时会先重新排版，随后执行 ops。颜色只能是 #rrggbb，字体为 sans/serif/kai，对齐 left/center/right。
+
+组件示例（每个对象可带 id、下方间距 space 0～56，新建省略 id 自动分配，或用字母数字下划线短横线。只有 letter 和 expand 可用 children）：
+{"kind":"text","content":"一段文字","role":"body"} role 可取 body/title/quote/note，另可设 font、size 12～36、bold、align、color、leading 1.2～2.5、tracking 0～6
+{"kind":"divider"}
+{"kind":"image","photo":"lake","caption":"图注可省略"}
+{"kind":"roll","photos":["lake","town"],"speed":4,"reverse":false,"fit":false} 连续滚动，speed 每张秒数 1～30，fit 为 true 时保留全图
+{"kind":"swipe","photos":["beach","sea"]} 左右滑动
+{"kind":"letter","to":"收信人","text":"寄语","sender":"署名","children":[]} 限长分别为 12/400/14 字
+{"kind":"expand","photo":"mountain","body":"点开后的文字","children":[]}
+{"kind":"quiz","quiz":"题目","options":["选项一","选项二"],"feedback":["解析一","解析二"]} 题目最多64字，选项20字，解析100字
+{"kind":"reveal","question":"问题","answer":"答案"} 限长 64/150
+{"kind":"overlay","layers":[{"kind":"carousel","photos":["lake","town","alps"],"speed":2}]} 在底图上叠加互动。不带 photo 时使用电视机底图，首个相册省略 box 自动适配屏幕。也可传 photo 换底图，caption 为图注。
+图片、互动可传 appearance 对象，含可选 width 20～100、align、radius 0～60、opacity 5～100、shadow 布尔值。除 overlay 外互动可设 color。
+图层仅用于 overlay.layers。支持 carousel 自动轮播、roll、swipe、quiz、reveal（字段同组件），另有 {"kind":"caption","text":"标题","color":"#ffffff"}、{"kind":"sticker","photo":"lake"}、{"kind":"hotspot","text":"点击查看","photo":"beach","invisible":false}。图层可带 id、mask rect/rounded/oval、appearance {radius,opacity,shadow} 和 box {"x":10,"y":20,"width":80,"height":45}，单位为底图百分比，宽高至少4且不可超出底图。文字图层限60字，可用 font、align、bold、tracking，按钮限9字。
+photo 和 photos 只用素材 assets 中的 ref，或 {"ref":"lake","x":50,"y":50} 取景。优先按 attached 里的顺序用本次素材。相册放 2～12 张不同照片。样例可用 lake、beach、town、sea、mountain、island、alps、valley。
+
+ops 按顺序执行。id 指组件，指定 layerId 才编辑该组件中的图层。示例：
+{"op":"update","id":"p1","changes":{"content":"新段落","role":"quote"}}
+{"op":"insert","parentId":"letter1","index":0,"block":{"kind":"text","content":"插入内容"}}
+{"op":"move","id":"p1","index":1}
+{"op":"remove","id":"p1"}
+{"op":"addLayer","id":"poster","layer":{"kind":"caption","text":"海风来信"}}
+{"op":"update","id":"poster","layerId":"a","changes":{"box":{"width":45},"mask":"rounded"}}
+{"op":"remove","id":"poster","layerId":"a"}
+insert/move 的 parentId 省略指文章根部，index 从 0 开始，省略指末尾。变化的数组需要完整替换。update 不可更改 id 和 kind。需要转换组件类型时按原位置 remove 后 insert，保留原图引用。修改当前选中项使用 selectedId、selectedLayerId 的实际值。

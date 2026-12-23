@@ -1,0 +1,20 @@
+/* Keep SVG clocks running even when a letter starts closed. */
+details::details-content {
+  content-visibility: visible;
+}
+details:not([open])::details-content {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+details[open] > summary span {
+  font-size: 0 !important;
+}
+details[open] > summary span:after {
+  content: '收起内容　⌃';
+  font-size: 14px;
+}

@@ -1,7 +1,16 @@
 import { asset } from './asset'
 import { useRef, useState, type ChangeEvent } from 'react'
-import { Check, ArrowUp, ArrowDown, Trash2, ImagePlus, RefreshCw } from 'lucide-react'
-import { readPhoto, shownPhotos, colors, type Work, type Picture } from './model'
+import { Swatches } from './DesignFields'
+import { ArrowUp, ArrowDown, Trash2, ImagePlus, RefreshCw } from 'lucide-react'
+import {
+  readPhoto,
+  shownPhotos,
+  originalLabel,
+  photoTypes,
+  photoHint,
+  type Work,
+  type Picture,
+} from './model'
 function Choices({
   options,
   active,
@@ -59,12 +68,8 @@ function Photos({ work, onChange }: { work: Work; onChange: (items: Picture[]) =
         onChange(arr)
       } else onChange([...base, ...incoming])
       crop('')
-    } catch (e) {
-      issue(
-        e instanceof Error && e.message.startsWith('请选')
-          ? e.message
-          : '有图片无法打开，请换用 JPG 或 PNG 格式。',
-      )
+    } catch {
+      issue('有图片无法打开。' + photoHint)
     } finally {
       setBusy(false)
     }
@@ -79,13 +84,7 @@ function Photos({ work, onChange }: { work: Work; onChange: (items: Picture[]) =
   }
   return (
     <fieldset className="photos" disabled={busy}>
-      <input
-        type="file"
-        hidden
-        ref={input}
-        onChange={load}
-        accept="image/jpeg,image/webp,image/png,image/gif,image/avif"
-      />
+      <input type="file" hidden ref={input} onChange={load} accept={photoTypes.join(',')} />
       <div className="line">
         <h3>
           {one ? '封面图' : '相册照片'} {!one && <small>{photos.length} / 12</small>}
@@ -95,7 +94,7 @@ function Photos({ work, onChange }: { work: Work; onChange: (items: Picture[]) =
           {one ? '更换封面' : '全部替换'}
         </button>
       </div>
-      {!one && <p className="sub">可多选照片，点缩略图替换单张。</p>}
+      <p className="sub">{one ? '更换封面会保留原图。' : '保留原图，可多选。点缩略图替换单张。'}</p>
       <div className="pictures">
         {photos.map((p, i) => (
           <div key={p.id} className="photo-row">
@@ -110,6 +109,7 @@ function Photos({ work, onChange }: { work: Work; onChange: (items: Picture[]) =
             </button>
             <div className="pictitle">
               <span>{p.name}</span>
+              {p.original && <div className="photo-info">{originalLabel(p)}</div>}
               {!work.fit && (
                 <button className="crop" onClick={() => crop(focus === p.id ? '' : p.id)}>
                   {focus === p.id ? '完成' : '调整取景'}
@@ -178,7 +178,7 @@ function Photos({ work, onChange }: { work: Work; onChange: (items: Picture[]) =
           添加照片
         </button>
       )}
-      {busy && <p>正在处理照片…</p>}
+      {busy && <p>正在读取原图…</p>}
       {problem && <p role="alert">{problem}</p>}
     </fieldset>
   )
@@ -187,8 +187,10 @@ function Photos({ work, onChange }: { work: Work; onChange: (items: Picture[]) =
 export function EffectFields({
   w,
   change,
+  layer,
 }: {
   w: Work
+  layer?: 'carousel' | 'other'
   change: (change: Partial<Work>, field?: string) => void
 }) {
   const k = w.kind
@@ -276,9 +278,9 @@ export function EffectFields({
       )}
       {k === 'roll' && (
         <>
-          <h3>滚动速度</h3>
+          <h3>{layer === 'carousel' ? '每张播放时间' : '滚动速度'}</h3>
           <Choices
-            options={['慢一点', '适中', '快一点']}
+            options={layer === 'carousel' ? ['7 秒', '4 秒', '2 秒'] : ['慢一点', '适中', '快一点']}
             active={[7, 4, 2].indexOf(w.speed)}
             change={(i) => change({ speed: [7, 4, 2][i] })}
           />
@@ -290,22 +292,10 @@ export function EffectFields({
           />
         </>
       )}
-      {k !== 'roll' && k !== 'expand' && (
+      {k !== 'roll' && k !== 'expand' && !(layer && k === 'swipe') && (
         <>
           <h3>强调色</h3>
-          <div className="palette">
-            {colors.map((c, i) => (
-              <button
-                key={c}
-                aria-label={['紫色', '绿色', '橙色', '蓝色', '粉色', '墨色'][i]}
-                aria-pressed={w.color === c}
-                style={{ background: c }}
-                onClick={() => change({ color: c })}
-              >
-                {w.color === c && <Check />}
-              </button>
-            ))}
-          </div>
+          <Swatches value={w.color} set={(color) => change({ color }, 'color')} />
         </>
       )}
     </>

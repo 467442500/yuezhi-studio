@@ -1,4 +1,8 @@
 import { articleTest } from './article.mjs'
+import { originalsTest } from './originals.mjs'
+import { overlayTest } from './overlay.mjs'
+import { designTest } from './design.mjs'
+import { aiTest } from './ai.mjs'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -22,6 +26,7 @@ try {
   const click = async (name) => button(name).click()
   // Intercept clipboard requests inside the test context to leave the system clipboard untouched.
   await page.addInitScript(() => {
+    window.copiedMarkup = ''
     Object.defineProperty(navigator, 'clipboard', {
       value: {
         write: async (items) => {
@@ -35,7 +40,7 @@ try {
   })
   await page.goto(url)
   await page.locator('.gallery').waitFor()
-  assert.equal(await page.locator('.tile').count(), 6)
+  assert.equal(await page.locator('.tile').count(), 7)
   await click('收藏滚动相册')
   await page.getByText('我的收藏').click()
   await page.getByRole('heading', { name: '我的收藏' }).waitFor()
@@ -212,6 +217,9 @@ try {
   await page.getByRole('heading', { name: '互动效果库' }).waitFor()
   await page.locator('.use').first().waitFor()
   await articleTest({ page, browser, shots, url })
+  await overlayTest({ page, browser, shots, url })
+  await designTest({ page, shots, url })
+  await aiTest({ page, shots, url })
   await page.goto(url + '#library')
   await page.locator('.gallery').waitFor()
   for (const width of [320, 390, 720, 768, 980, 1366]) {
@@ -258,6 +266,7 @@ try {
   await saved.saveAs(join(shots, 'offline.html'))
   assert((await readFile(join(shots, 'offline.html'), 'utf8')).includes('data:image/jpeg'))
   console.log('OK portable app & embedded assets')
+  await originalsTest({ page, shots })
   assert.deepEqual(failures, [])
 } finally {
   await browser?.close()

@@ -800,6 +800,16 @@ aside h3 {
   text-overflow: ellipsis;
   overflow: hidden;
 }
+.photo-info {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #63647a;
+  overflow-wrap: anywhere;
+}
+.single-photo .photo-info {
+  margin: 0 0 10px;
+  text-align: center;
+}
 .crop {
   padding: 1px 0;
   font-size: 12px;
@@ -891,6 +901,42 @@ aside h3 {
 }
 .export-body summary {
   cursor: pointer;
+}
+.export-body .wx-copies {
+  color: #306253;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: #e8f6ef;
+  font-size: 13px;
+}
+.wx-copies p {
+  font-size: 12px;
+  margin: 6px 0;
+}
+.wx-file {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  border-top: 1px solid #c8e7d7;
+  padding: 8px 0 4px;
+  overflow-wrap: anywhere;
+}
+.wx-file a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.export-body .image-issues {
+  color: #88551c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.image-issues ul {
+  padding-left: 18px;
+  margin: 6px 0 10px;
 }
 .address {
   margin: 8px 0;

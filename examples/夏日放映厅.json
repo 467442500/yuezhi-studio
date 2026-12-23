@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "title": "夏天散场前，再看一遍我们",
+  "author": "毕业季 · 校园放映社",
+  "theme": "山野手记",
+  "blocks": [
+    {
+      "id": "opening",
+      "kind": "text",
+      "content": "整理教室时，我们在最后一排的课桌里，找到了一张手写的电影票。"
+    },
+    {
+      "id": "ticket",
+      "kind": "text",
+      "role": "quote",
+      "content": "今晚七点，操场见。带上你最舍不得删的那张照片。"
+    },
+    {
+      "id": "screen",
+      "kind": "overlay",
+      "caption": "夏日放映厅 · 班级旅行的三个镜头",
+      "layers": [
+        {
+          "id": "slides",
+          "kind": "carousel",
+          "photos": [
+            "lake",
+            "town",
+            "mountain"
+          ],
+          "speed": 3,
+          "mask": "rounded"
+        }
+      ],
+      "appearance": {
+        "radius": 16
+      }
+    },
+    {
+      "id": "letter",
+      "kind": "letter",
+      "to": "亲爱的同桌",
+      "text": "那天你借我一支笔，说下学期再还。后来才想起，我们已经没有下学期了。\n\n笔还在我这儿。下次见面，换我给你写一张电影票。",
+      "sender": "坐在窗边的我",
+      "children": [
+        {
+          "id": "quiz",
+          "kind": "quiz",
+          "quiz": "要给这部电影选一个结尾，你想看哪一幕？",
+          "options": [
+            "再上一节课",
+            "一起跑出校门"
+          ],
+          "feedback": [
+            "铃声响了，老师在黑板上写下最后一行字，祝你一路顺风。",
+            "风把白衬衫吹得鼓鼓的。跑到路口，我们约好暑假再见。"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "final",
+      "kind": "text",
+      "role": "note",
+      "content": "散场的时候，记得回头，镜头还开着。"
+    }
+  ]
+}

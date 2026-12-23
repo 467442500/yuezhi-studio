@@ -33,8 +33,12 @@ import {
   type Article,
 } from './article'
 import { Editor } from './Editor'
+import { post } from './ai/client'
+import { applyPlan, reason } from './ai/protocol'
+import aiExample from '../examples/夏日放映厅.json?raw'
 import './style.css'
 import './composer.css'
+import './folds.css'
 
 const groups = [
   ['全部效果', LayoutGrid],
@@ -81,6 +85,7 @@ function Library() {
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     const go = () => {
+      setWarn('')
       route({ page: location.hash.slice(1) || 'library' })
       setActive(undefined)
       search('')
@@ -92,8 +97,39 @@ function Library() {
   }, [])
   useEffect(() => {
     let cancelled = false
-    if (page === 'demo' || page === 'new') {
-      setActive(page === 'demo' ? example() : createArticle())
+    if (page.startsWith('receive/')) {
+      setWarn('')
+      setLoading(true)
+      post<{ plan: unknown }>('receive', { token: page.slice(8) })
+        .then(async ({ plan }) => {
+          if (cancelled) return
+          const { doc } = applyPlan(createArticle(), plan, [], 'replace')
+          await writeWork(doc)
+          if (cancelled) return
+          history.replaceState(null, '', '#edit/' + doc.id)
+          setActive(doc)
+        })
+        .catch((e) => {
+          if (!cancelled) setWarn(reason(e))
+        })
+        .finally(() => {
+          if (!cancelled) setLoading(false)
+        })
+      return () => {
+        cancelled = true
+      }
+    }
+    if (page === 'ai-demo') {
+      setActive(applyPlan(createArticle(), JSON.parse(aiExample), [], 'replace').doc)
+      setLoading(false)
+      return
+    }
+    if (page === 'demo' || page === 'new' || page === 'overlay' || page === 'ai') {
+      setActive(
+        page === 'demo'
+          ? example()
+          : createArticle(page === 'overlay' ? createWork('overlay') : undefined),
+      )
       setLoading(false)
       return
     }
@@ -146,7 +182,15 @@ function Library() {
     }
   }
   if (active) return <Editor key={active.id} initial={active} />
-  if ((page.startsWith('edit/') || page === 'new' || page === 'demo') && !warn)
+  if (
+    (page.startsWith('edit/') ||
+      page.startsWith('receive/') ||
+      page === 'new' ||
+      page === 'demo' ||
+      page === 'overlay' ||
+      page === 'ai') &&
+    !warn
+  )
     return <div className="empty">正在打开作品…</div>
   const mine = page === 'works',
     shelf = page === 'saved'
@@ -222,7 +266,9 @@ function Library() {
             </h1>
             {!mine && (
               <p className="library-hint">
-                从任意效果开始，或<a href="#new">新建文章</a>，在同一篇里组合图文、相册和问答。
+                <a href="#ai">用 AI 写整篇</a>，或
+                <a href="#new">新建文章</a>自己排版，试试
+                <a href="#overlay">在图片上叠加轮播</a>。
               </p>
             )}
           </div>
@@ -401,7 +447,11 @@ function Library() {
             <p>
               从左侧添加图文或互动效果。点画布中的内容修改，拖拽排序。在信封或展开详情中点「在内部添加」，读者展开后才能看到里面的内容。
             </p>
-            <h3>03　带走作品</h3>
+            <h3>03　在图片上放轮播</h3>
+            <p>
+              选「图片叠加」后点「更换底图」，拖动相册到指定位置，拉动四角调整大小。也可以在单图设置中点「在图上叠加效果」。用「添加图层」叠加更多互动。
+            </p>
+            <h3>04　带走作品</h3>
             <p>
               下载包含图片的互动网页，或复制到公众号后台试排。微信可能会过滤图片和部分互动，保存草稿后请在手机预览。
             </p>

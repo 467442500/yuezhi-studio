@@ -15,6 +15,22 @@
   object-fit: cover;
   display: block;
 }
+.art.overlay {
+  background: #ffe5a7;
+}
+.tv-art {
+  width: 78.4%;
+  margin: auto;
+  position: relative;
+}
+.tv-art img {
+  position: absolute;
+  left: 12.5%;
+  top: 26.14%;
+  width: 58.67%;
+  height: 55%;
+  border-radius: 9% / 13%;
+}
 .art .spark,
 .art .trail,
 .art .confetti,

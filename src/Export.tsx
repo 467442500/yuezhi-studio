@@ -1,23 +1,50 @@
-import { asset } from './asset'
+import { asDataURL, asset } from './asset'
 import { useEffect, useState } from 'react'
 import { Download, Copy, Check, Clipboard, ExternalLink, TriangleAlert } from 'lucide-react'
 import { Dialog } from './ui'
 import { type Picture } from './model'
 import { allPhotos, replacePhotos, walk, container, type Article } from './article'
 import { esc, articleBody, standalone } from './effects'
+import { prepareWechat, supported, type WechatExport, type WechatCopy } from './wechatImages'
 
 async function inline(p: Picture): Promise<Picture> {
-  if (asset(p.src).startsWith('data:')) return { ...p, src: asset(p.src) }
+  const source = asset(p.src)
+  if (source.startsWith('data:')) return source === p.src ? p : { ...p, src: source }
   const r = await fetch(p.src)
   if (!r.ok) throw new Error('无法读取照片')
-  const blob = await r.blob()
-  const src = await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result))
-    reader.onerror = () => reject(reader.error)
-    reader.readAsDataURL(blob)
-  })
-  return { ...p, src }
+  return { ...p, src: await asDataURL(await r.blob()) }
+}
+function CopyReport({ copies }: { copies: WechatCopy[] }) {
+  return (
+    <details className="wx-copies">
+      <summary>{copies.length} 张大图已生成小于 1 MB 的副本</summary>
+      <p>可单独下载后上传到公众号。超限动图会转为静态图。</p>
+      {copies.map((c) => {
+        const extension = c.src.startsWith('data:image/png;') ? 'png' : 'jpg'
+        const name = c.name.replace(/\.[^.]+$/, '') + '-公众号.' + extension
+        return (
+          <div key={c.index} className="wx-file">
+            <div>
+              <strong>
+                第 {c.index + 1} 张 · {c.name}
+              </strong>
+              <br />
+              {(c.before / 1_000_000).toFixed(2)} MB → {Math.floor(c.bytes / 1000)} KB · {c.width} ×{' '}
+              {c.height}
+            </div>
+            <a
+              href={c.src}
+              download={name}
+              aria-label={'下载第 ' + (c.index + 1) + ' 张公众号副本'}
+            >
+              <Download size={15} />
+              下载
+            </a>
+          </div>
+        )
+      })}
+    </details>
+  )
 }
 function download(w: Article) {
   const a = document.createElement('a')
@@ -42,7 +69,11 @@ export function Export({
     [copied, setCopied] = useState(''),
     [problem, error] = useState('')
   const pictures = allPhotos(work)
-  const hasFold = walk(work.blocks).some((r) => container(r.block))
+  const hasFold = walk(work.blocks).some(
+    ({ block }) =>
+      container(block) ||
+      (block.item.kind === 'overlay' && block.item.layers?.some((l) => l.data.kind === 'hotspot')),
+  )
   const [flatten, setFlatten] = useState(false)
   const [links, update] = useState(pictures.map((p) => p.wx || ''))
   useEffect(() => {
@@ -51,25 +82,64 @@ export function Export({
       .catch(() => error('读取示例照片失败，请检查页面连接后重新打开导出。'))
   }, [work])
   const external = links.every((l) => validLink(l.trim()))
+  const [prepared, setPrepared] = useState<WechatExport>()
+  const [progress, setProgress] = useState('')
+  const [failure, setFailure] = useState('')
+  const [attempt, retry] = useState(0)
+  useEffect(() => {
+    setFailure('')
+    setProgress('')
+    setPrepared(undefined)
+    if (!local || external) return
+    const controller = new AbortController()
+    const { signal } = controller
+    prepareWechat(local, signal, (done, total) =>
+      setProgress('正在处理公众号图片 ' + (done + 1) + ' / ' + total + '…'),
+    )
+      .then((result) => {
+        if (!signal.aborted) setPrepared(result)
+      })
+      .catch((e) => {
+        if (!signal.aborted) setFailure(e.message)
+      })
+    return () => controller.abort()
+  }, [local, external, attempt])
   const candidate =
     local && external
       ? replacePhotos(
           local,
           allPhotos(local).map((p, i) => ({ ...p, src: links[i].trim() })),
         )
-      : local
-  const html = candidate ? articleBody(candidate, flatten ? 'expanded' : 'interactive') : ''
+      : prepared?.doc
+  const mode = flatten ? 'expanded' : 'interactive'
+  // An offline HTML file embeds images. The draft API counts HTML with hosted URLs.
+  const html = candidate && external ? articleBody(candidate, mode) : ''
   const tooLarge = html.length >= 20000 || new Blob([html]).size >= 1000000
+  const issues =
+    prepared && !external
+      ? allPhotos(prepared.doc).flatMap((p, i) =>
+          supported(p) ? [] : ['第 ' + (i + 1) + ' 张 · ' + p.name],
+        )
+      : []
   async function copy(type: 'interactive' | 'static' | 'source') {
     if (!candidate) return
     setCopied('')
     error('')
     try {
-      if (type === 'source') await navigator.clipboard.writeText(html)
+      const text =
+        type === 'static'
+          ? articleBody(candidate, 'static')
+          : external
+            ? html
+            : articleBody(candidate, mode)
+      if (type === 'source') await navigator.clipboard.writeText(text)
       else {
-        const text = type === 'static' ? articleBody(candidate, 'static') : html
+        const withoutPhotos = replacePhotos(
+          candidate,
+          pictures.map((p) => ({ ...p, src: '' })),
+        )
         const fallback =
-          articleBody(candidate, 'static')
+          articleBody(withoutPhotos, 'static')
             .replace(/<[^>]*>/g, ' ')
             .trim() || esc(work.title)
         await navigator.clipboard.write([
@@ -92,6 +162,9 @@ export function Export({
       <div className="export-body">
         <h3>保存完整文章</h3>
         <p>包含标题、署名、正文和所有嵌套互动，下载后可离线阅读。</p>
+        {pictures.some((p) => p.original) && (
+          <p className="sub">原图会完整嵌入网页，文件可能较大。分享前请留意照片中的位置等信息。</p>
+        )}
         <button disabled={!local} className="primary wide" onClick={() => local && download(local)}>
           <Download />
           {local ? '下载整篇网页' : '正在整理照片…'}
@@ -140,37 +213,63 @@ export function Export({
             ))}
           </details>
         )}
-        {local && !external && (
-          <p className="sub">
-            当前正文 {html.length.toLocaleString()} 字符{tooLarge ? '，已超出草稿接口上限。' : '。'}
-          </p>
+        {!external && (
+          <p className="sub">达到 1 MB 的图片会自动生成公众号副本。原图和下载的网页保持不变。</p>
         )}
-        {local && (
+        {!external && !prepared && !failure && <div role="status">{progress}</div>}
+        {!external && failure && (
+          <div className="checkline caution" role="alert">
+            <span>{failure}</span>
+            <button className="text-btn" onClick={() => retry((n) => n + 1)}>
+              重试
+            </button>
+          </div>
+        )}
+        {!external && prepared && prepared.copies.length > 0 && (
+          <CopyReport copies={prepared.copies} />
+        )}
+        {issues.length > 0 && (
+          <details className="image-issues">
+            <summary>{issues.length} 张图片不符合微信正文图片接口要求</summary>
+            <p>这些小图保留原格式。使用微信正文图片接口时，需要另备 JPG 或 PNG。</p>
+            <ul>
+              {issues.map((line) => (
+                <li key={line}>{line}</li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {candidate && (
           <div className={'checkline ' + (tooLarge || !external ? 'caution' : '')}>
             {tooLarge || !external ? <TriangleAlert size={17} /> : <Check size={17} />}
             <span>
               {!external
                 ? (links.some((l) => l) ? '地址不完整，仍使用内嵌照片。' : '正在使用内嵌照片。') +
-                  '微信可能不保留内嵌图片，不能直接用于草稿接口。'
+                  '微信可能过滤内嵌图片。填齐微信图片地址后可检查草稿正文长度。'
                 : '互动正文 ' +
                   html.length.toLocaleString() +
                   ' 字符。' +
                   (tooLarge
-                    ? '超过微信草稿接口限制，请精简。'
+                    ? '微信草稿接口要求正文少于 2 万字符且小于 1 MB。'
                     : '未超过正文长度限制，微信兼容性待实测。')}
             </span>
           </div>
         )}
         <div className="export-options">
           {(['interactive', 'static'] as const).map((type, i) => (
-            <button key={type} className="secondary" disabled={!local} onClick={() => copy(type)}>
+            <button
+              key={type}
+              className="secondary"
+              disabled={!candidate}
+              onClick={() => copy(type)}
+            >
               {copied === type ? <Check /> : <Clipboard />}
               {copied === type ? '已复制' : i ? '复制静态图文' : '复制互动正文'}
             </button>
           ))}
         </div>
         <div className="foot-actions">
-          <button disabled={!local} onClick={() => copy('source')}>
+          <button disabled={!candidate} onClick={() => copy('source')}>
             <Copy size={15} />
             {copied === 'source' ? '已复制源码' : '复制 HTML 源码'}
           </button>

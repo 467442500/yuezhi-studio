@@ -68,13 +68,15 @@ export function Picker({
   return (
     <Dialog title={current ? '换个效果' : '选择一个效果开始创作'} onClose={close} size="picker">
       <div className="mini picker-grid">
-        {templates.map((t) => (
-          <button key={t.id} aria-pressed={current === t.id} onClick={() => select(t.id)}>
-            <Art kind={t.id} />
-            <b>{t.name}</b>
-            <small>{t.needs}</small>
-          </button>
-        ))}
+        {templates
+          .filter((t) => t.id !== 'overlay')
+          .map((t) => (
+            <button key={t.id} aria-pressed={current === t.id} onClick={() => select(t.id)}>
+              <Art kind={t.id} />
+              <b>{t.name}</b>
+              <small>{t.needs}</small>
+            </button>
+          ))}
       </div>
       {current && <p className="muted">切换后保留你添加的照片和文字。不同效果只展示需要的内容。</p>}
     </Dialog>

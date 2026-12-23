@@ -443,13 +443,7 @@ button.outline-row {
 .reader-body summary::-webkit-details-marker {
   display: none;
 }
-.reader-body details[open] > summary span {
-  font-size: 0 !important;
-}
-.reader-body details[open] > summary span:after {
-  content: '收起内容　⌃';
-  font-size: 14px;
-}
+
 .reader .sub {
   margin: 13px 0;
 }
@@ -622,14 +616,6 @@ button.outline-row {
   .mobile-tabs button {
     gap: 4px;
   }
-}
-
-.effect details[open] > summary span {
-  font-size: 0 !important;
-}
-.effect details[open] > summary span:after {
-  content: '收起内容　⌃';
-  font-size: 14px;
 }
 
 .library-hint {

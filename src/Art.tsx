@@ -2,6 +2,7 @@ import { asset } from './asset'
 import { ChevronLeft, ChevronRight, ChevronsDown, MousePointer2 } from 'lucide-react'
 import type { Kind } from './model'
 import './art.css'
+import television from './tv.svg?raw'
 
 function Spark({ x, y, n = 25, c = '#fff' }: { x: number; y: number; n?: number; c?: string }) {
   return (
@@ -26,6 +27,12 @@ function Stamp() {
 export function Art({ kind }: { kind: Kind }) {
   return (
     <div className={'art ' + kind} aria-hidden="true">
+      {kind === 'overlay' && (
+        <div className="tv-art">
+          <div dangerouslySetInnerHTML={{ __html: television }} />
+          <img alt="" src={asset('/album/lake.jpg')} />
+        </div>
+      )}
       {kind === 'roll' && (
         <>
           <svg className="trail" viewBox="0 0 420 245">

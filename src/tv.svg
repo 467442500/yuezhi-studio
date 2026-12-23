@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="100%" viewBox="0 0 600 440" style="display:block;width:100%;height:auto" aria-label="复古电视机">
+  <path fill="#ffe5a7" d="M0 0H600V440H0Z"/>
+  <path fill="#fff1c9" d="M0 0H216L0 158ZM600 88V340H254Z"/>
+  <path fill="#ffce8f" d="M0 376H600V440H0Z"/>
+  <path fill="#fff0bf" d="M0 376H250L169 440H0Z"/>
+  <ellipse cx="306" cy="397" rx="255" ry="17" fill="#ce753e" opacity=".24"/>
+  <g stroke="#25304a" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M100 368L94 397H119L137 369M460 369L480 397H505L499 366" fill="#453d57"/>
+    <path d="M171 22L277 87L366 17" fill="none"/>
+    <circle cx="171" cy="22" r="7" fill="#ff8255"/><circle cx="366" cy="17" r="7" fill="#ff8255"/>
+    <path d="M238 87a41 32 0 0 1 82 0" fill="#699eaf"/>
+    <rect x="48" y="89" width="514" height="293" rx="36" fill="#488594"/>
+    <rect x="38" y="76" width="512" height="298" rx="34" fill="#8bd3cf"/>
+    <path d="M54 144V115Q54 91 79 91H498" stroke="#c1f5e0" stroke-width="7" fill="none"/>
+    <rect x="61" y="102" width="380" height="268" rx="45" fill="#2d4456"/>
+    <rect x="72" y="112" width="358" height="248" rx="35" fill="#172636"/>
+    <rect x="457" y="103" width="74" height="250" rx="19" fill="#fcf1d1" stroke-width="4"/>
+    <g stroke-width="4">
+      <circle cx="494" cy="150" r="24" fill="#e78c4a"/>
+      <circle cx="494" cy="145" r="23" fill="#ffa867"/>
+      <path d="M483 156L505 134"/>
+      <circle cx="494" cy="214" r="24" fill="#468490"/>
+      <circle cx="494" cy="209" r="23" fill="#77caca"/>
+      <path d="M481 201L507 217"/>
+      <path d="M475 256H513M475 267H513M475 278H513M475 289H513M475 300H513"/>
+      <circle cx="494" cy="327" r="7" fill="#ff725b"/>
+    </g>
+  </g>
+  <g fill="white">
+    <path d="M74 20Q76 46 99 47Q76 49 74 75Q72 49 49 47Q72 46 74 20Z"/>
+    <path d="M491 2Q493 32 520 34Q493 36 491 66Q489 36 462 34Q489 32 491 2Z"/>
+    <path d="M542 37Q543 54 557 55Q543 56 542 73Q541 56 527 55Q541 54 542 37Z"/>
+    <path d="M576 188Q578 212 598 213Q578 215 576 239Q575 215 555 213Q575 212 576 188Z"/>
+  </g>
+</svg>

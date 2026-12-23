@@ -8,7 +8,7 @@ import {
   Trash2,
   Eye,
   ImagePlus,
-  Check,
+  Palette as Paint,
   Download,
   CheckCheck,
   Plus,
@@ -25,7 +25,16 @@ import {
   Settings2,
   FileText,
 } from 'lucide-react'
-import { templates, changeKind, colors, readPhoto, type Work } from './model'
+import {
+  templates,
+  changeKind,
+  readPhoto,
+  photoTypes,
+  photoHint,
+  originalLabel,
+  overlayFromImage,
+  type Work,
+} from './model'
 import {
   block as blockForSwitch,
   nameOf,
@@ -52,8 +61,14 @@ import { face, inside, fullArticle } from './effects'
 import { Dialog, Picker } from './ui'
 import { Art } from './Art'
 import { EffectFields } from './EffectFields'
+import { OverlayStage, OverlayFields } from './Overlay'
 import { Export } from './Export'
+import { Assistant } from './ai/Assistant'
+import { applyPlan } from './ai/protocol'
+import type { Apply } from './ai/client'
 import { asset } from './asset'
+import { defaultTheme, fonts, themed, paragraphCSS, type Theme, type Paragraph } from './design'
+import { More, ParagraphFields, PictureFields, ThemeFields } from './DesignFields'
 
 const basics = [
   ['text', '文字', Type],
@@ -74,9 +89,17 @@ function Palette({ add }: { add: (k: Component) => void }) {
       <h3>互动效果</h3>
       <div className="effects-grid mini">
         {templates.map((t) => (
-          <button key={t.id} onClick={() => add(t.id)}>
+          <button
+            key={t.id}
+            aria-label={t.name}
+            className={t.id === 'overlay' ? 'overlay-add' : ''}
+            onClick={() => add(t.id)}
+          >
             <Art kind={t.id} />
-            <span>{t.name}</span>
+            <span>
+              {t.name}
+              {t.id === 'overlay' && <small>在底图上放轮播和按钮</small>}
+            </span>
           </button>
         ))}
       </div>
@@ -84,13 +107,16 @@ function Palette({ add }: { add: (k: Component) => void }) {
   )
 }
 function BasicsFields({
+  theme,
   v,
   set,
 }: {
+  theme?: Theme
   v: Exclude<Item, Work>
   set: (value: Item, field?: string) => void
 }) {
   const [error, report] = useState('')
+  const [reading, setReading] = useState(false)
   if (v.kind === 'divider') return <p className="sub">用细线分隔上下两个章节。</p>
   if (v.kind === 'image') {
     const image = v
@@ -98,24 +124,31 @@ function BasicsFields({
       const file = e.target.files?.[0]
       if (!file) return
       e.target.value = ''
+      setReading(true)
+      report('')
       try {
         const photo = await readPhoto(file)
         set({ ...image, photo })
-        report('')
       } catch {
-        report('图片无法打开，请选择不超过 25 MB 的 JPG 或 PNG 图片。')
+        report('图片无法打开。' + photoHint)
+      } finally {
+        setReading(false)
       }
     }
     return (
       <div className="single-photo">
         <img src={asset(v.photo.src)} alt={v.photo.name} />
+        <p className="photo-info">
+          {reading ? '正在读取原图…' : originalLabel(v.photo) || '新上传的图片将保留原图'}
+        </p>
         <label className="secondary">
           <ImagePlus />
           更换图片
           <input
             type="file"
             aria-label="更换图片"
-            accept="image/jpeg,image/png,image/webp,image/avif"
+            disabled={reading}
+            accept={photoTypes.join(',')}
             onChange={load}
           />
         </label>
@@ -124,6 +157,7 @@ function BasicsFields({
           图片说明
           <input
             value={v.caption}
+            disabled={reading}
             placeholder="可选"
             maxLength={160}
             onChange={(e) => set({ ...v, caption: e.target.value }, 'caption')}
@@ -132,58 +166,12 @@ function BasicsFields({
       </div>
     )
   }
-  return (
-    <>
-      <label className="field">
-        段落文字
-        <textarea
-          aria-label="段落文字"
-          rows={7}
-          value={v.content}
-          placeholder="写下正文，可以分段…"
-          onChange={(e) => set({ ...v, content: e.target.value }, 'content')}
-        />
-      </label>
-      <h3>字号</h3>
-      <div className="choices">
-        {[14, 16, 18, 20, 24].map((size) => (
-          <button key={size} aria-pressed={v.size === size} onClick={() => set({ ...v, size })}>
-            {size}
-          </button>
-        ))}
-      </div>
-      <h3>段落样式</h3>
-      <div className="choices">
-        {(['left', 'center', 'right'] as const).map((align, i) => (
-          <button key={align} aria-pressed={v.align === align} onClick={() => set({ ...v, align })}>
-            {['左对齐', '居中', '右对齐'][i]}
-          </button>
-        ))}
-        <button aria-pressed={v.bold} onClick={() => set({ ...v, bold: !v.bold })}>
-          <strong>加粗</strong>
-        </button>
-      </div>
-      <h3>文字颜色</h3>
-      <div className="palette">
-        {['#252632', ...colors.slice(0, 5)].map((c, i) => (
-          <button
-            key={c}
-            aria-label={['墨色', '紫色', '绿色', '橙色', '蓝色', '粉色'][i]}
-            aria-pressed={v.color === c}
-            style={{ background: c }}
-            onClick={() => set({ ...v, color: c })}
-          >
-            {v.color === c && <Check />}
-          </button>
-        ))}
-      </div>
-    </>
-  )
+  return <ParagraphFields v={v} theme={theme} set={set} />
 }
 
 const BlockFace = memo(function BlockFace({ x }: { x: Block }) {
   return (
-    <div className="block-view" inert>
+    <div className={'block-view' + (x.appearance ? ' decorated' : '')} inert>
       {x.item.kind === 'text' && !x.item.content ? (
         <span className="muted">点击填写段落文字…</span>
       ) : (
@@ -192,6 +180,37 @@ const BlockFace = memo(function BlockFace({ x }: { x: Block }) {
     </div>
   )
 })
+
+function CanvasParagraph({
+  value,
+  change,
+  close,
+}: {
+  value: Paragraph
+  change: (v: Paragraph) => void
+  close: () => void
+}) {
+  const style = paragraphCSS(value)
+  return (
+    <div className="canvas-writing" onClick={(e) => e.stopPropagation()}>
+      <div aria-hidden style={style}>
+        {value.content + '\u200b'}
+      </div>
+      <textarea
+        autoFocus
+        aria-label="在画布中编辑文字"
+        style={style}
+        value={value.content}
+        placeholder="写下正文，可以分段…"
+        onChange={(e) => change({ ...value, content: e.target.value })}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape' && !e.nativeEvent.isComposing) e.currentTarget.blur()
+        }}
+        onBlur={close}
+      />
+    </div>
+  )
+}
 
 function Reader({ doc, close }: { doc: Article; close: () => void }) {
   const [reset, replay] = useState(0)
@@ -217,11 +236,22 @@ function Reader({ doc, close }: { doc: Article; close: () => void }) {
 type Snapshot = { doc: Article; focus: string }
 export function Editor({ initial }: { initial: Article }) {
   const [doc, render] = useState(initial)
+  const [layerId, setLayerId] = useState('')
+  const [typing, editText] = useState('')
+  const [compact, setCompact] = useState(() => matchMedia('(max-width:915px)').matches)
+  useEffect(() => {
+    const media = matchMedia('(max-width:915px)')
+    const sync = () => setCompact(media.matches)
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
   const [focus, select] = useState(initial.blocks.length === 1 ? initial.blocks[0].id : '')
   const [modal, show] = useState(''),
-    [panel, setPanel] = useState('paper'),
+    [panel, setPanel] = useState(location.hash === '#ai' ? 'tools' : 'paper'),
     [insertion, destination] = useState({ parent: '', at: 0 })
-  const [tab, switchTab] = useState<'add' | 'outline'>('add')
+  const [tab, switchTab] = useState<'add' | 'outline' | 'ai'>(
+    location.hash.startsWith('#ai') ? 'ai' : 'add',
+  )
   const [others, library] = useState<Article[]>([])
   const [status, setStatus] = useState(
     location.hash.startsWith('#edit/') ? '已存到本机' : '编辑后自动保存',
@@ -234,6 +264,7 @@ export function Editor({ initial }: { initial: Article }) {
   const [drag, dragging] = useState(''),
     [over, hover] = useState('')
   const inspector = useRef<HTMLElement>(null)
+  const draggingSlider = useRef<Article | null>(null)
   const rows = useMemo(() => walk(doc.blocks), [doc.blocks])
   const byId = useMemo(() => new Map(rows.map((row) => [row.block.id, row])), [rows])
   const active = byId.get(focus)
@@ -247,35 +278,66 @@ export function Editor({ initial }: { initial: Article }) {
       : issue
         ? `第 ${issue.path} 项 · ${problem(issue.block)}`
         : ''
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    mounted.current = true
+    // Range controls update the canvas continuously. Persist the document with
+    // its full-resolution images just once when the gesture finishes.
+    function finishSlider() {
+      const start = draggingSlider.current
+      if (!start) return
+      draggingSlider.current = null
+      last.current.field = ''
+      if (start !== latest.current) save(latest.current)
+    }
+    const events = ['pointerup', 'pointercancel', 'blur', 'pagehide'] as const
+    events.forEach((event) => window.addEventListener(event, finishSlider))
+    return () => {
       mounted.current = false
-    },
-    [],
-  )
+      events.forEach((event) => window.removeEventListener(event, finishSlider))
+      finishSlider()
+    }
+  }, [])
   function commit(next: Article, selected: string) {
-    const obj = { ...next, updated: Date.now() }
+    const obj = { ...next, updated: Math.max(Date.now(), latest.current.updated + 1) }
     latest.current = obj
     render(obj)
     select(selected)
     setStatus('保存中…')
+    if (!draggingSlider.current) save(obj)
+  }
+  function save(obj: Article) {
     writeWork(obj)
       .then(() => {
         if (!mounted.current || latest.current !== obj) return
-        if (location.hash === '#demo' || location.hash === '#new')
+        if (['#demo', '#new', '#ai', '#ai-demo', '#overlay'].includes(location.hash))
           history.replaceState(null, '', '#edit/' + obj.id)
         setStatus('已存到本机')
       })
       .catch(() => {
-        if (latest.current === obj) setStatus('保存失败，请下载备份')
+        if (mounted.current && latest.current === obj) setStatus('保存失败，请下载备份')
       })
   }
   function update(patch: Partial<Article>, selected = focus, field = '') {
-    if (!field || last.current.field !== field || Date.now() - last.current.time > 800)
+    if (
+      !field ||
+      last.current.field !== field ||
+      (!draggingSlider.current && Date.now() - last.current.time > 800)
+    )
       past.current = [...past.current.slice(-39), { doc: latest.current, focus }]
     last.current = { field, time: Date.now() }
     future.current = []
     commit({ ...latest.current, ...patch }, selected)
+  }
+  const apply: Apply = (raw, photos, revision, mode) => {
+    if (!mounted.current || revision !== latest.current.updated || draggingSlider.current)
+      throw new Error('画布已有新修改，已保留你的编辑。请读取最新内容后再试。')
+    const result = applyPlan(latest.current, raw, photos, mode)
+    editText('')
+    setLayerId(result.selectedLayer)
+    update(result.doc, result.selected)
+    setPanel('paper')
+    locate(result.selected)
+    return { message: result.message, revision: latest.current.updated }
   }
   function travel(back: boolean) {
     const from = back ? past : future,
@@ -315,6 +377,16 @@ export function Editor({ initial }: { initial: Article }) {
       key ? focus + key : '',
     )
   }
+  function overlayProps(w: Work) {
+    return {
+      w,
+      selected: layerId,
+      accent: doc.theme?.accent,
+      appearance: b?.appearance,
+      pick: setLayerId,
+      change: (delta: Partial<Work>, field?: string) => modify({ item: { ...w, ...delta } }, field),
+    }
+  }
   function addMany(items: Block[], parent: string, at: number) {
     const id = items[0].id
     update({ blocks: insert(doc.blocks, parent, at, items) }, id)
@@ -325,8 +397,12 @@ export function Editor({ initial }: { initial: Article }) {
     parent: active?.parent || '',
     at: active ? active.index + 1 : doc.blocks.length,
   }
+  function newBlock(k: Component) {
+    const created = makeBlock(k)
+    return doc.theme ? themed(created, doc.theme) : created
+  }
   function add(k: Component) {
-    addMany([makeBlock(k)], afterSelection.parent, afterSelection.at)
+    addMany([newBlock(k)], afterSelection.parent, afterSelection.at)
   }
   function pick(parent: string, at: number) {
     destination({ parent, at })
@@ -391,11 +467,17 @@ export function Editor({ initial }: { initial: Article }) {
       <div
         key={id}
         id={'block-' + id}
-        className={'chunk ' + (selected ? 'selected ' : '') + (children ? 'container-block' : '')}
+        className={
+          'chunk ' +
+          (selected ? 'selected ' : '') +
+          (children ? 'container-block' : '') +
+          (x.item.kind === 'text' ? ' text-chunk' : '')
+        }
         style={{ marginBottom: x.space }}
         onClick={(e) => {
           e.stopPropagation()
           choose(id)
+          if (!compact && x.item.kind === 'text') editText(id)
         }}
         {...dropProps(row.parent, row.index, id)}
       >
@@ -421,14 +503,33 @@ export function Editor({ initial }: { initial: Article }) {
             <Plus size={15} />
           </button>
         </div>
-        <BlockFace x={x} />
+        {selected && x.item.kind === 'overlay' ? (
+          <>
+            {(!compact || panel === 'paper') && <OverlayStage {...overlayProps(x.item)} />}
+            {x.item.body && <p className="photo-info">{x.item.body}</p>}
+            <button className="edit-layers-mobile inside-add" onClick={() => choose(id)}>
+              编辑图层
+            </button>
+          </>
+        ) : selected && typing === id && !compact && x.item.kind === 'text' ? (
+          <CanvasParagraph
+            value={x.item}
+            close={() => editText('')}
+            change={(item) => modify({ item }, 'content')}
+          />
+        ) : (
+          <BlockFace x={x} />
+        )}
         {children && (
           <div className="nest">
             <div className="nest-heading">
               <CornerDownRight size={15} />
               {hint}内 · 读者点击后可见
             </div>
-            <div className="block-view" dangerouslySetInnerHTML={{ __html: inside(x) }} />
+            <div
+              className="block-view"
+              dangerouslySetInnerHTML={{ __html: inside(x, doc.theme) }}
+            />
             {x.children.map((c) => one(byId.get(c.id)!))}
             <button
               className="inside-add"
@@ -460,6 +561,89 @@ export function Editor({ initial }: { initial: Article }) {
     const r = byId.get(id)
     return r ? r.path + ' ' + nameOf(r.block) : '文章正文'
   }
+  const componentActions = active && b && (
+    <>
+      <div className="row-tools">
+        <button
+          className="icon"
+          aria-label="上移组件"
+          title="上移"
+          disabled={active.index === 0}
+          onClick={() => relocation(b.id, active.parent, active.index - 1)}
+        >
+          <ArrowUp />
+        </button>
+        <button
+          className="icon"
+          aria-label="下移组件"
+          title="下移"
+          disabled={active.index === neighbour!.length - 1}
+          onClick={() => relocation(b.id, active.parent, active.index + 2)}
+        >
+          <ArrowDown />
+        </button>
+        <button
+          aria-label="复制组件"
+          onClick={() => addMany([cloneBlock(b)], active.parent, active.index + 1)}
+        >
+          <Copy />
+          复制
+        </button>
+        <button
+          aria-label="删除组件"
+          onClick={() => {
+            const next = remove(doc.blocks, active)
+            update({ blocks: next }, active.parent)
+            choose(active.parent, false)
+          }}
+        >
+          <Trash2 />
+          删除
+        </button>
+      </div>
+      {(active.parent ||
+        rows.some(
+          (r) => container(r.block) && r.block.id !== b.id && !descendants.has(r.block.id),
+        )) && (
+        <label className="field position">
+          所在位置
+          <select
+            aria-label="所在位置"
+            value={active.parent}
+            onChange={(e) =>
+              relocation(b.id, e.target.value, getList(doc.blocks, e.target.value).length)
+            }
+          >
+            <option value="">文章正文</option>
+            {rows
+              .filter(
+                (r) => container(r.block) && r.block.id !== b.id && !descendants.has(r.block.id),
+              )
+              .map((r) => (
+                <option key={r.block.id} value={r.block.id}>
+                  {parentName(r.block.id)}内
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+    </>
+  )
+  const pictureFields = b && v && v.kind !== 'text' && v.kind !== 'divider' && (
+    <PictureFields
+      key={'frame-' + b.id}
+      photo={v.kind === 'image' ? v.photo.src : v.photos[0]?.src}
+      style={b.appearance}
+      name={
+        v.kind === 'overlay'
+          ? '整张底图与图层的样式'
+          : container(b)
+            ? '封面尺寸与样式'
+            : '画面尺寸与样式'
+      }
+      set={(appearance, field) => modify({ appearance }, field ? 'frame-' + field : '')}
+    />
+  )
   return (
     <div className="studio composer">
       <header className="top">
@@ -531,7 +715,7 @@ export function Editor({ initial }: { initial: Article }) {
         </button>
       </div>
       <main className="layout" data-panel={panel}>
-        <section className="toolbox">
+        <section className={'toolbox' + (tab === 'ai' ? ' with-assistant' : '')}>
           <div className="tool-tabs">
             <button aria-pressed={tab === 'add'} onClick={() => switchTab('add')}>
               添加组件
@@ -539,7 +723,18 @@ export function Editor({ initial }: { initial: Article }) {
             <button aria-pressed={tab === 'outline'} onClick={() => switchTab('outline')}>
               文章结构
             </button>
+            <button className="ai-tab" aria-pressed={tab === 'ai'} onClick={() => switchTab('ai')}>
+              AI 创作
+            </button>
           </div>
+          <Assistant
+            visible={tab === 'ai'}
+            doc={doc}
+            focus={focus}
+            selectedLayer={layerId}
+            apply={apply}
+            undo={() => travel(true)}
+          />
           {tab === 'add' ? (
             <>
               <Palette add={add} />
@@ -553,33 +748,35 @@ export function Editor({ initial }: { initial: Article }) {
               </p>
             </>
           ) : (
-            <>
-              <button className="outline-row" onClick={() => choose('')}>
-                <FileText size={16} />
-                标题与署名
-              </button>
-              {rows.map((r) => (
-                <div
-                  key={r.block.id}
-                  style={{ paddingLeft: Math.min(60, r.depth * 16) }}
-                  className={'outline-row ' + (r === active ? 'picked' : '')}
-                  {...dropProps(r.parent, r.index, 'ol' + r.block.id)}
+            tab === 'outline' && (
+              <>
+                <button className="outline-row" onClick={() => choose('')}>
+                  <FileText size={16} />
+                  标题与署名
+                </button>
+                {rows.map((r) => (
+                  <div
+                    key={r.block.id}
+                    style={{ paddingLeft: Math.min(60, r.depth * 16) }}
+                    className={'outline-row ' + (r === active ? 'picked' : '')}
+                    {...dropProps(r.parent, r.index, 'ol' + r.block.id)}
+                  >
+                    {handle(r.block)}
+                    <button onClick={() => choose(r.block.id, false)}>
+                      {r.path}　{nameOf(r.block)}
+                    </button>
+                  </div>
+                ))}
+                <button
+                  className="inside-add"
+                  {...dropProps('', doc.blocks.length, 'olend')}
+                  onClick={() => pick('', doc.blocks.length)}
                 >
-                  {handle(r.block)}
-                  <button onClick={() => choose(r.block.id, false)}>
-                    {r.path}　{nameOf(r.block)}
-                  </button>
-                </div>
-              ))}
-              <button
-                className="inside-add"
-                {...dropProps('', doc.blocks.length, 'olend')}
-                onClick={() => pick('', doc.blocks.length)}
-              >
-                ＋ 添加到末尾
-              </button>
-              <p className="sub">拖动左侧把手排序，或在组件设置中更改所在位置。</p>
-            </>
+                  ＋ 添加到末尾
+                </button>
+                <p className="sub">拖动左侧把手排序，或在组件设置中更改所在位置。</p>
+              </>
+            )
           )}
         </section>
         <section className="desk">
@@ -589,6 +786,10 @@ export function Editor({ initial }: { initial: Article }) {
                 <Layers3 size={16} />
                 文章画布
               </span>
+              <button className="theme-entry" onClick={() => choose('')}>
+                <Paint size={15} />
+                整篇风格
+              </button>
               <span>{rows.length} 个组件</span>
             </div>
             <div className="sheet">
@@ -597,8 +798,14 @@ export function Editor({ initial }: { initial: Article }) {
                 id="block-"
                 onClick={() => choose('')}
               >
-                <button>{doc.title || '点击填写文章标题'}</button>
-                <p>{doc.author || '添加署名（选填）'}</p>
+                <button
+                  style={
+                    doc.theme && { color: doc.theme.accent, fontFamily: fonts[doc.theme.font] }
+                  }
+                >
+                  {doc.title || '点击填写文章标题'}
+                </button>
+                <p style={{ color: doc.theme?.accent }}>{doc.author || '添加署名（选填）'}</p>
               </div>
               {doc.blocks.map((x) => one(byId.get(x.id)!))}
               <button
@@ -612,10 +819,24 @@ export function Editor({ initial }: { initial: Article }) {
             </div>
           </div>
         </section>
-        <aside ref={inspector} className="properties">
+        <aside
+          ref={inspector}
+          className="properties"
+          onPointerDownCapture={(e) => {
+            if (
+              e.isPrimary &&
+              e.button === 0 &&
+              e.target instanceof HTMLInputElement &&
+              e.target.type === 'range'
+            ) {
+              last.current.field = ''
+              draggingSlider.current = latest.current
+            }
+          }}
+        >
           <div className="line">
             <h2>{b ? nameOf(b) : '文章设置'}</h2>
-            {v && 'photos' in v && !container(b!) && (
+            {v && 'photos' in v && v.kind !== 'overlay' && !container(b!) && (
               <button className="secondary" onClick={() => show('picker')}>
                 换效果
                 <ChevronDown />
@@ -651,6 +872,17 @@ export function Editor({ initial }: { initial: Article }) {
                   onChange={(e) => update({ author: e.target.value }, '', 'author')}
                 />
               </label>
+              <ThemeFields
+                theme={doc.theme}
+                apply={(theme, field) => {
+                  const previous = field ? (doc.theme ?? defaultTheme) : undefined
+                  update(
+                    { theme, blocks: doc.blocks.map((x) => themed(x, theme, previous)) },
+                    '',
+                    field ? 'theme-' + field : '',
+                  )
+                }}
+              />
               <div className="steps">
                 <h3>如何排一篇文章</h3>
                 <p>1　添加文字、图片和互动效果。</p>
@@ -665,66 +897,8 @@ export function Editor({ initial }: { initial: Article }) {
           )}
           {active && b && v && (
             <>
-              <div className="row-tools">
-                <button
-                  className="icon"
-                  aria-label="上移组件"
-                  title="上移"
-                  disabled={active.index === 0}
-                  onClick={() => relocation(b.id, active.parent, active.index - 1)}
-                >
-                  <ArrowUp />
-                </button>
-                <button
-                  className="icon"
-                  aria-label="下移组件"
-                  title="下移"
-                  disabled={active.index === neighbour!.length - 1}
-                  onClick={() => relocation(b.id, active.parent, active.index + 2)}
-                >
-                  <ArrowDown />
-                </button>
-                <button
-                  aria-label="复制组件"
-                  onClick={() => addMany([cloneBlock(b)], active.parent, active.index + 1)}
-                >
-                  <Copy />
-                  复制
-                </button>
-                <button
-                  aria-label="删除组件"
-                  onClick={() => {
-                    const next = remove(doc.blocks, active)
-                    update({ blocks: next }, active.parent)
-                    choose(active.parent, false)
-                  }}
-                >
-                  <Trash2 />
-                  删除
-                </button>
-              </div>
-              <label className="field position">
-                所在位置
-                <select
-                  aria-label="所在位置"
-                  value={active.parent}
-                  onChange={(e) =>
-                    relocation(b.id, e.target.value, getList(doc.blocks, e.target.value).length)
-                  }
-                >
-                  <option value="">文章正文</option>
-                  {rows
-                    .filter(
-                      (r) =>
-                        container(r.block) && r.block.id !== b.id && !descendants.has(r.block.id),
-                    )
-                    .map((r) => (
-                      <option key={r.block.id} value={r.block.id}>
-                        {parentName(r.block.id)}内
-                      </option>
-                    ))}
-                </select>
-              </label>
+              {v.kind !== 'overlay' && componentActions}
+              {v.kind !== 'overlay' && pictureFields}
               {container(b) && (
                 <button
                   className="text-btn child-btn"
@@ -734,14 +908,46 @@ export function Editor({ initial }: { initial: Article }) {
                   在内部添加组件
                 </button>
               )}
-              {'photos' in v ? (
+              {v.kind === 'image' && (
+                <button
+                  className="primary wide"
+                  onClick={() => {
+                    const img = document.getElementById('block-' + b.id)?.querySelector('img')
+                    const aspect = img?.naturalHeight
+                      ? img.naturalWidth / img.naturalHeight
+                      : undefined
+                    modify({ item: overlayFromImage(v.photo, v.caption, aspect) })
+                  }}
+                >
+                  <Layers3 size={16} />
+                  在图上叠加效果
+                </button>
+              )}
+              {v.kind === 'overlay' ? (
+                <OverlayFields
+                  key={b.id}
+                  mobileOpen={compact && panel === 'inspect'}
+                  {...overlayProps(v)}
+                />
+              ) : 'photos' in v ? (
                 <EffectFields
                   key={b.id + v.kind}
                   w={v}
                   change={(values, field) => modify({ item: { ...v, ...values } }, field)}
                 />
               ) : (
-                <BasicsFields key={b.id} v={v} set={(item, field) => modify({ item }, field)} />
+                <BasicsFields
+                  theme={doc.theme}
+                  key={b.id}
+                  v={v}
+                  set={(item, field) => modify({ item }, field)}
+                />
+              )}
+              {v.kind === 'overlay' && (
+                <>
+                  {pictureFields}
+                  <More title="移动、复制或删除整个组件">{componentActions}</More>
+                </>
               )}
               <label className="field">
                 <span>
@@ -781,7 +987,7 @@ export function Editor({ initial }: { initial: Article }) {
           onClose={() => show('')}
           size="component-picker"
         >
-          <Palette add={(k) => addMany([makeBlock(k)], insertion.parent, insertion.at)} />
+          <Palette add={(k) => addMany([newBlock(k)], insertion.parent, insertion.at)} />
           <button className="secondary wide existing" onClick={openWorks}>
             <FolderOpen />
             从我的作品插入

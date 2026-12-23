@@ -4,16 +4,19 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "mcp": "node server/mcp.mjs",
     "dev": "vite --host 127.0.0.1",
     "build": "tsc --noEmit && vite build && node pack.mjs",
     "preview": "vite preview --host 127.0.0.1",
     "test": "npm run build && node tests/flows.mjs"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "1.29.0",
     "idb-keyval": "6.2.2",
     "lucide-react": "^0.577.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4"
+    "react-dom": "19.2.4",
+    "zod": "4.3.6"
   },
   "devDependencies": {
     "@types/react": "19.2.14",
