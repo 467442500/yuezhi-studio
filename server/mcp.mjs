@@ -4,9 +4,10 @@ import { z } from 'zod'
 import { guide } from './model.mjs'
 import { fileURLToPath } from 'node:url'
 import { existsSync } from 'node:fs'
+import pkg from '../package.json' with { type: 'json' }
 const port = Number(process.argv[2] || 5197)
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('无效的跃纸端口')
-const server = new McpServer({ name: 'yuezhi-studio', version: '1.0.0' })
+const server = new McpServer({ name: pkg.name, version: pkg.version })
 const code = z
   .string()
   .regex(/^[0-9A-Fa-f]{16}$/)
