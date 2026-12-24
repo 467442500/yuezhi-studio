@@ -126,11 +126,19 @@ export async function articleTest({ page, browser, shots, url }) {
   await click('继续编辑')
   await click('导出整篇')
   await click('复制互动正文')
-  await page.waitForFunction(() => window.copiedMarkup.includes('<details>'))
+  await page.waitForFunction(() => window.copiedMarkup.includes('attributeName="height"'))
+  assert.equal(
+    await page.evaluate(
+      () => window.copiedMarkup.match(/attributeName="height"[^>]+begin="click"/g)?.length,
+    ),
+    2,
+  )
   await page.getByRole('checkbox').check()
   await click('复制互动正文')
   await page.waitForFunction(
-    () => !window.copiedMarkup.includes('<details>') && window.copiedMarkup.includes('<svg'),
+    () =>
+      !window.copiedMarkup.includes('attributeName="height"') &&
+      window.copiedMarkup.includes('<svg'),
   )
   await click('复制静态图文')
   await page.waitForFunction(

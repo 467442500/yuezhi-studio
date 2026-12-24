@@ -38,6 +38,7 @@ import { ImportDialog } from './html/ImportDialog'
 import { post } from './ai/client'
 import { applyPlan, reason } from './ai/protocol'
 import aiExample from '../examples/夏日放映厅.json?raw'
+import pasteExample from '../examples/粘贴检查.json?raw'
 import './style.css'
 import './composer.css'
 import './folds.css'
@@ -124,8 +125,9 @@ function Library() {
         cancelled = true
       }
     }
-    if (page === 'ai-demo') {
-      setActive(applyPlan(createArticle(), JSON.parse(aiExample), [], 'replace').doc)
+    if (page === 'ai-demo' || page === 'paste-demo') {
+      const entry = page === 'paste-demo' ? pasteExample : aiExample
+      setActive(applyPlan(createArticle(), JSON.parse(entry), [], 'replace').doc)
       setLoading(false)
       return
     }
@@ -191,6 +193,7 @@ function Library() {
     (page.startsWith('edit/') ||
       page.startsWith('receive/') ||
       page === 'new' ||
+      page === 'paste-demo' ||
       page === 'demo' ||
       page === 'overlay' ||
       page === 'ai') &&
@@ -467,10 +470,14 @@ function Library() {
             </p>
             <h3>04　带走作品</h3>
             <p>
-              点「复制整篇到公众号」，一次复制正文、图片和互动。将内容粘贴到微信正文区，另填标题、署名和封面。用「导出整篇」可下载完整网页或复制静态图文。
+              在 Chrome 或 Edge
+              安装新版「跃纸公众号助手」，在同一浏览器中打开公众号空白图文。回到跃纸点「插件同步」，找到目标标签页，点「同步到此页」。请在微信选择封面并用手机预览，无需配置接口。
             </p>
             <p>
-              可选用本机服务配置自己的公众号。点「同步草稿箱」确认后才会上传文章和图片，不会自动发布。微信可能过滤部分互动，保存后请在手机预览。
+              点「复制整篇到公众号」，一次复制正文、图片和互动。粘贴到微信正文区，另填标题、署名和封面。「导出整篇」可试读互动版、检查粘贴结果，或批量匹配微信图片地址。
+            </p>
+            <p>
+              配置本机公众号后，可单独上传正文配图，或选「保留互动」同步草稿。确认后才会上传，不会自动发布。微信可能过滤部分互动，保存后请在手机预览。
             </p>
           </div>
           <button className="primary wide" onClick={() => setHelp(false)}>

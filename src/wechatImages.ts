@@ -148,9 +148,12 @@ export async function prepareWechat(
   local: Article,
   signal: AbortSignal,
   progress: (done: number, total: number) => void,
-  forUpload = false,
+  mode: 'copy' | 'compatible' | 'upload' = 'copy',
 ): Promise<WechatExport> {
-  const needsCopy = (p: Picture) => imageBytes(p) >= LIMIT || (forUpload && !supported(p))
+  const needsCopy = (p: Picture) =>
+    imageBytes(p) >= LIMIT ||
+    (mode === 'upload' && !supported(p)) ||
+    (mode === 'compatible' && !supported(p) && !p.src.startsWith('data:image/gif;'))
   const pictures = allPhotos(local)
   const copies: WechatCopy[] = []
   const cache = new Map<string, Encoded>()

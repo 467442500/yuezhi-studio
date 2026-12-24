@@ -66,6 +66,7 @@ import { Art } from './Art'
 import { EffectFields } from './EffectFields'
 import { OverlayStage, OverlayFields } from './Overlay'
 import { Export } from './Export'
+import { PluginButton, PluginSync, inExtension } from './PluginSync'
 import { QuickCopy } from './QuickCopy'
 import { DraftSync } from './DraftSync'
 import { ImportDialog } from './html/ImportDialog'
@@ -706,16 +707,24 @@ export function Editor({ initial }: { initial: Article }) {
               <Download />
               <span>导出整篇</span>
             </button>
-            <button
-              className="secondary draft-action"
-              disabled={!!invalid}
-              title={invalid || '使用本机配置同步到公众号草稿箱'}
-              onClick={() => show('draft')}
-            >
-              <CloudUpload />
-              同步草稿箱
-            </button>
-            <QuickCopy work={doc} invalid={invalid} />
+            <PluginButton open={() => show('plugin')} invalid={invalid} />
+            {!inExtension && (
+              <button
+                className="secondary draft-action"
+                disabled={!!invalid}
+                title={invalid || '使用本机配置同步到公众号草稿箱'}
+                onClick={() => show('draft')}
+              >
+                <CloudUpload />
+                同步草稿箱
+              </button>
+            )}
+            <QuickCopy
+              work={doc}
+              invalid={invalid}
+              settings={() => show('export')}
+              sync={() => show('plugin')}
+            />
           </div>
         </div>
       </header>
@@ -1071,6 +1080,7 @@ export function Editor({ initial }: { initial: Article }) {
           }}
         />
       )}
+      {modal === 'plugin' && <PluginSync work={doc} close={() => show('')} />}
       {modal === 'preview' && <Reader doc={doc} close={() => show('')} />}
       {modal === 'draft' && <DraftSync key={doc.updated} work={doc} close={() => show('')} />}
       {modal === 'export' && (
@@ -1081,6 +1091,7 @@ export function Editor({ initial }: { initial: Article }) {
           work={doc}
           close={() => show('')}
           sync={() => show('draft')}
+          plugin={() => show('plugin')}
           onSave={(photos) => update(replacePhotos(doc, photos))}
         />
       )}

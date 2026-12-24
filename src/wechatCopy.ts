@@ -1,9 +1,44 @@
 import { asDataURL, asset } from './asset'
 import { allPhotos, replacePhotos, type Article } from './article'
-import { articleBody } from './effects'
+import { articleBody, wechatBody } from './effects'
 import { prepareWechat } from './wechatImages'
 
 export const validLink = (s: string) => /^https:\/\/mmbiz\.qpic\.cn\/[^\s<>"']+$/.test(s)
+
+// Never mount clipboard HTML. Reject the entire batch if any image is missing
+// its hosted URL, otherwise later URLs could silently shift to the wrong photo.
+export function matchWechatImages(work: Article, html: string, text: string) {
+  const template = document.createElement('template')
+  template.innerHTML = html
+  const images = Array.from(template.content.querySelectorAll('img,image'))
+  const normalize = (s: string) => s.trim().replace(/^http:/, 'https:')
+  const urls = images.length
+    ? images.map(
+        (el) =>
+          ['data-src', 'src', 'href', 'xlink:href']
+            .map((key) => normalize(el.getAttribute(key) ?? ''))
+            .find(validLink) ?? '',
+      )
+    : text.trim().split(/\s+/).map(normalize)
+  if (!urls.every(validLink))
+    throw Error('请只粘贴微信正文图片或 mmbiz.qpic.cn 图片地址。原地址未变。')
+  const photos = allPhotos(work)
+  if (urls.length === photos.length) return urls
+  const unique = Array.from(new Set(photos.map((p) => p.src)))
+  if (urls.length !== unique.length)
+    throw Error(
+      '识别到 ' +
+        urls.length +
+        ' 张，需要 ' +
+        photos.length +
+        ' 张' +
+        (unique.length !== photos.length ? '（去重后 ' + unique.length + ' 张）' : '') +
+        '。原地址未变。',
+    )
+  const bySrc = new Map(unique.map((src, i) => [src, urls[i]]))
+  return photos.map((p) => bySrc.get(p.src)!)
+}
+
 export function withLinks(work: Article, links: string[]) {
   return replacePhotos(
     work,
@@ -43,7 +78,7 @@ export async function forClipboard(
 
 type CopyMode = 'interactive' | 'expanded' | 'static'
 function formats(work: Article, mode: CopyMode) {
-  const html = articleBody(work, mode)
+  const html = wechatBody(work, mode)
   const plain = articleBody(
     withLinks(
       work,

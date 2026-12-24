@@ -119,7 +119,8 @@ try {
         window.copied.length === 1 &&
         s.includes('整理教室时') &&
         s.includes('animateTransform') &&
-        s.includes('<details>') &&
+        !s.includes('<details>') &&
+        s.includes('attributeName="height"') &&
         s.includes('再上一节课') &&
         s.includes('散场的时候') &&
         s.includes('data:image/jpeg') &&
@@ -130,6 +131,8 @@ try {
   assert.equal(calls.length, 0)
   assert.equal(responses.length, 0)
   await snap('copy')
+  assert.equal(await button('复制兼容版').count(), 0)
+  assert.deepEqual(calls, [])
   await click('关闭复制提示')
   await p.route('**/__yuezhi/wechat/status', (route) => route.fulfill({ json: { appid: '' } }), {
     times: 1,
@@ -161,6 +164,8 @@ try {
   assert.equal(a.author, '毕业季 · 校园放映社')
   assert.equal(a.digest, '我们的夏天')
   assert.equal(a.thumb_media_id, 'cover123')
+  assert(!/<details|<summary|position:absolute/.test(a.content))
+  assert(a.content.includes('attributeName="height"') && a.content.includes('begin="click"'))
   assert(
     a.content.includes('animateTransform') &&
       a.content.includes('再上一节课') &&
@@ -268,6 +273,93 @@ try {
       .evaluate((img) => atob(img.src.split(',')[1]).length === 1_000_000),
   )
   assert(!calls.some((name) => /publish|mass/.test(name)))
+  await click('导出整篇')
+  await click('试读互动版')
+  assert.equal(await p.locator('.reader-body img').count(), 2)
+  await click('返回导出')
+  await p.getByText('使用微信图片地址（选填）').click()
+  const batch = async (html, text = '') =>
+    p.getByLabel('批量粘贴微信图片').evaluate(
+      (node, [html, text]) => {
+        const data = new DataTransfer()
+        data.setData('text/html', html)
+        data.setData('text/plain', text)
+        node.dispatchEvent(
+          new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }),
+        )
+      },
+      [html, text],
+    )
+  await batch('<img data-src="http://mmbiz.qpic.cn/test/x?a=1&amp;b=2" src="about:blank">')
+  const addresses = () =>
+    p.locator('.address input').evaluateAll((nodes) => nodes.map((n) => n.value))
+  const pair = Array(2).fill('https://mmbiz.qpic.cn/test/x?a=1&b=2')
+  assert.deepEqual(await addresses(), pair)
+  await batch('<img src="https://other.invalid/test"><img src="https://mmbiz.qpic.cn/test/p">')
+  await p.getByText(/请只粘贴微信正文图片/).waitFor()
+  assert.deepEqual(await addresses(), pair)
+  await batch('', pair.concat(pair).join('\n'))
+  await p.getByText(/识别到 4 张/).waitFor()
+  assert.deepEqual(await addresses(), pair)
+  const start = calls.length
+  const approval = p.waitForEvent('dialog')
+  await click('上传配图到微信')
+  await (await approval).dismiss()
+  assert.deepEqual(await addresses(), pair)
+  p.once('dialog', (d) => d.accept())
+  await click('上传配图到微信')
+  await p.getByText(/已上传配图/).waitFor()
+  assert.deepEqual(calls.slice(start), ['media/uploadimg'])
+  assert.equal(drafts.length, 4)
+  assert.deepEqual(
+    await addresses(),
+    Array(2).fill('https://mmbiz.qpic.cn/example/' + pictures + '?x=1&y=2'),
+  )
+  await click('复制互动正文')
+  await p.getByText('已写入剪贴板，请到目标位置粘贴。').waitFor()
+  await click('关闭')
+  await click('复制整篇到公众号')
+  await p.getByText('已复制整篇正文', { exact: true }).waitFor()
+  assert(
+    await p.evaluate(() =>
+      window.copied
+        .slice(-2)
+        .every((h) => h.includes('mmbiz.qpic.cn/example/') && !h.includes('data:image')),
+    ),
+  )
+  assert.deepEqual(calls.slice(start), ['media/uploadimg'])
+  console.log('OK batch URL matching, image-only confirmation, saved links, no extra draft')
+  await p.goto(url + '?nine=1#paste-demo')
+  const previousPictures = pictures
+  await click('同步草稿箱')
+  assert.equal(await dialog.getByLabel('正文形式').inputValue(), 'interactive')
+  await click('确认同步到草稿箱')
+  await p.getByText('已存入微信草稿箱', { exact: true }).waitFor()
+  assert.equal(pictures - previousPictures, 5)
+  const article = drafts.at(-1).articles[0].content
+  assert(!/data:image|yz-photo:|<details|position:absolute/.test(article))
+  assert(
+    article.includes('检查结束') &&
+      article.includes('begin="click"') &&
+      article.includes('湖边的风景'),
+  )
+  await click('关闭')
+  await click('导出整篇')
+  await p.getByText('使用微信图片地址（选填）').click()
+  const urls = Array.from(
+    { length: 5 },
+    (_, i) => 'https://mmbiz.qpic.cn/example/' + (previousPictures + i + 1) + '?x=1&y=2',
+  )
+  await batch('', urls.join('\n'))
+  await p.getByText(/已匹配 15 个位置/).waitFor()
+  await click('复制互动正文')
+  await p.getByText('已写入剪贴板，请到目标位置粘贴。').waitFor()
+  const copied = await p.evaluate(() => window.copied.at(-1))
+  assert.equal(copied, article)
+  assert(!calls.some((name) => /publish|mass/.test(name)))
+  console.log(
+    'OK all nine examples: clipboard and mocked draft have identical hosted interactive markup',
+  )
   console.log(
     'OK full article copy, local account, IP and permissions errors, image hosting, cover, add/update and static draft',
   )
@@ -283,6 +375,22 @@ try {
   )
   await click('关闭复制提示')
   await click('导出整篇')
+  await click('复制兼容版')
+  await button('已复制兼容版').waitFor()
+  await p.locator('.compatible-files summary').click()
+  const gifLink = p.locator('.compatible-files a[download$=".gif"]').first()
+  await gifLink.waitFor()
+  const download = p.waitForEvent('download')
+  await gifLink.click()
+  const gif = await readFile(await (await download).path())
+  assert.equal(gif.subarray(0, 6).toString(), 'GIF89a')
+  assert(gif.length < 1_000_000)
+  assert.equal(
+    await p.evaluate((base64) => window.copied.at(-1).includes(base64), gif.toString('base64')),
+    true,
+  )
+  await screenOk()
+  await snap('compatible-offline')
   await click('同步到公众号草稿箱')
   await p.getByText('当前为离线或静态页面').waitFor()
   await screenOk()

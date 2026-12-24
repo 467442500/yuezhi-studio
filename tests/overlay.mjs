@@ -147,7 +147,9 @@ export async function overlayTest({ page, browser, shots, url }) {
   assert(
     await page.evaluate(
       () =>
-        window.copiedMarkup.includes('position:absolute') &&
+        !window.copiedMarkup.includes('position:absolute') &&
+        window.copiedMarkup.includes('aspect-ratio:') &&
+        window.copiedMarkup.includes('begin="click"') &&
         window.copiedMarkup.includes('border-radius:50%') &&
         window.copiedMarkup.includes('opacity:0.78') &&
         window.copiedMarkup.includes('Songti SC') &&

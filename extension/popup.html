@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>跃纸公众号助手</title>
+    <link rel="stylesheet" href="./popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="/logo.svg" width="28" height="28" alt="" /><strong>跃纸</strong
+      ><span>公众号助手</span>
+    </header>
+    <main>
+      <section id="article" hidden>
+        <small>待导入 · 仅暂存于本机</small>
+        <h2 id="title"></h2>
+        <p id="info"></p>
+        <button class="link" id="clear">撤回</button>
+      </section>
+      <h1 id="heading">准备同步</h1>
+      <p id="hint"></p>
+      <button id="primary" class="primary" hidden></button>
+      <p id="result" role="status"></p>
+    </main>
+    <footer>
+      <button id="open">打开跃纸编辑器 ↗</button><button id="example">试用九项样稿</button>
+    </footer>
+    <script type="module" src="./popup.js"></script>
+  </body>
+</html>

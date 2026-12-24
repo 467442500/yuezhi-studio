@@ -69,21 +69,43 @@ function picture(
   width: number,
   height: number,
   fit: boolean,
+  motion = '',
 ) {
   if (!p) return rect(x, y, width, height, '#eeedf5')
   const scale = fit ? 'xMidYMid meet' : `x${align(p.x)}Y${align(p.y)} slice`
-  return `<image x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${scale}" href="${esc(asset(p.src))}"/>`
+  const end = motion ? `>${motion}</image>` : '/>'
+  return `<image x="${x}" y="${y}" width="${width}" height="${height}" preserveAspectRatio="${scale}" href="${esc(asset(p.src))}"${end}`
 }
-function strip(w: Work, y: number, height: number, cell: number) {
+// On the clipboard, reuse a frame after it has completely left the viewport.
+// This avoids embedding large base64 photos twice. Short strips need real copies
+// when both ends are visible at the same time.
+function loopFrames(
+  w: Work,
+  y: number,
+  height: number,
+  cell: number,
+  width: number,
+  clipboard: boolean,
+) {
+  const n = w.photos.length
+  if (!n) return ''
+  const extra = Math.ceil(360 / cell)
+  const compact = clipboard && n > extra
+  return Array.from({ length: n + (compact ? 0 : extra) }, (_, i) => {
+    const x = i * cell
+    let motion = ''
+    if (compact && i < extra) {
+      const step = w.reverse ? n - i - 1 : i + 1
+      const positions = [x, x + n * cell]
+      if (w.reverse) positions.reverse()
+      motion = `<animate attributeName="x" calcMode="discrete" values="${positions.join(';')}" keyTimes="0;${step / n}" dur="${n * w.speed}s" repeatCount="indefinite"/>`
+    }
+    return picture(w.photos[i % n], x, y, width, height, w.fit, motion)
+  }).join('')
+}
+function strip(w: Work, y: number, height: number, cell: number, clipboard: boolean) {
   const length = w.photos.length * cell
-  // A short sequence must still cover the full frame just before it loops.
-  const copies = w.photos.length ? Math.ceil(360 / cell) : 0
-  const images = [
-    ...w.photos,
-    ...Array.from({ length: copies }, (_, i) => w.photos[i % w.photos.length]),
-  ]
-    .map((p, i) => picture(p, i * cell, y, cell - 5, height, w.fit))
-    .join('')
+  const images = loopFrames(w, y, height, cell, cell - 5, clipboard)
   return `<g>${images}<animateTransform attributeName="transform" type="translate" from="${w.reverse ? -length : 0} 0" to="${w.reverse ? 0 : -length} 0" dur="${w.speed * w.photos.length}s" repeatCount="indefinite"/></g>`
 }
 const clickable = 'style="cursor:pointer" role="button"'
@@ -130,14 +152,17 @@ function quiz(w: Work) {
     `<g>${option(0)}${result(0)}${label('选择一项，查看解析', 180, start + block + 42, 14, w.color).replace('<text ', '<text pointer-events="none" ')}<g>${option(1)}${result(1)}${move}</g>${move}</g></svg>`
   )
 }
-function markup(w: Work) {
+function clipboardPhoto(pic: Picture, fit: boolean, height: number) {
+  return `<img alt="照片" src="${esc(asset(pic.src))}" style="display:block;width:100%;height:auto;aspect-ratio:360/${height};object-fit:${fit ? 'contain' : 'cover'};object-position:${pic.x}% ${pic.y}%"/>`
+}
+function markup(w: Work, clipboard: boolean) {
   let content = ''
   switch (w.kind) {
     case 'roll':
-      content = head(208) + strip(w, 0, 208, 158) + '</svg>'
+      content = head(208) + strip(w, 0, 208, 158, clipboard) + '</svg>'
       break
     case 'swipe':
-      content = `<section style="display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain">${w.photos.map((p) => `<section style="flex:0 0 92%;scroll-snap-align:center">${head(248) + picture(p, 0, 0, 360, 248, w.fit)}</svg></section>`).join('')}</section><p style="text-align:center;font-size:13px;letter-spacing:2px;color:${w.color};margin:12px 0">← 左右滑动查看更多 →</p>`
+      content = `<section style="display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x mandatory;overscroll-behavior-x:contain">${w.photos.map((p) => `<section style="flex:0 0 92%;scroll-snap-align:center">${clipboard ? clipboardPhoto(p, w.fit, 248) : head(248) + picture(p, 0, 0, 360, 248, w.fit) + '</svg>'}</section>`).join('')}</section><p style="text-align:center;font-size:13px;letter-spacing:2px;color:${w.color};margin:12px 0">← 左右滑动查看更多 →</p>`
       break
     case 'reveal':
       content = reveal(w)
@@ -146,6 +171,7 @@ function markup(w: Work) {
       content = quiz(w)
       break
   }
+  if (clipboard && w.kind !== 'swipe') return content
   return `<section style="width:100%;max-width:677px;margin:0 auto;line-height:1.6">${content}</section>`
 }
 function plain(w: Work) {
@@ -207,11 +233,11 @@ function framed(html: string, appearance?: Placement) {
     ? `<section style="${inlineStyle(blockStyle(appearance))}">${html}</section>`
     : html
 }
-export function face(b: Block, mode: Output = 'interactive') {
+export function face(b: Block, mode: Output = 'interactive', clipboard = false) {
   const v = b.item
   switch (v.kind) {
     case 'overlay':
-      return overlayMarkup(v, mode, b.appearance)
+      return overlayMarkup(v, mode, b.appearance, clipboard)
     case 'text':
       return `<p style="overflow-wrap:anywhere;white-space:pre-wrap;margin:0;${inlineStyle(paragraphCSS(v))}">${esc(v.content)}</p>`
     case 'image':
@@ -228,32 +254,118 @@ export function face(b: Block, mode: Output = 'interactive') {
       return `<section style="padding:10px 0"><section style="border-top:1px solid ${v.color ?? '#dedee8'};width:70%;margin:auto"></section></section>`
     case 'letter':
     case 'expand':
-      return framed(coverMarkup(v), b.appearance)
+      return framed(
+        clipboard && v.kind === 'expand' && v.photos[0]
+          ? clipboardPhoto(v.photos[0], v.fit, 173)
+          : coverMarkup(v),
+        b.appearance,
+      )
     default:
-      return framed(mode === 'static' ? plain(v) : markup(v), b.appearance)
+      return framed(mode === 'static' ? plain(v) : markup(v, clipboard), b.appearance)
   }
 }
 export function inside(b: Block, theme?: Theme) {
   const w = b.item
   return w.kind === 'letter' || (w.kind === 'expand' && w.body.trim()) ? intro(w, theme) : ''
 }
-function renderBlock(b: Block, mode: Output, theme?: Theme): string {
+// A click on the cover changes the height of the SVG in normal document flow.
+// Its bottom margin cancels out the spacer when open, so the real HTML (including
+// nested albums and quizzes) determines the final height. No script, selectors
+// or cross-component ID references are needed. Without animation the text is open.
+function wechatFold(cover: string, hint: string, color: string, content: string) {
+  const space = 32768
+  const bar = 48
+  const open = space + bar
+  const control = `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="${open}" style="display:block;overflow:visible;margin-bottom:-${space}px;pointer-events:none">
+<animate attributeName="height" values="${bar};${bar}" begin="0s" dur=".01s" fill="freeze"/>
+<animate attributeName="height" to="${open}" begin="click" dur=".01s" restart="never" fill="freeze"/>
+<g role="button" aria-label="${hint}" style="cursor:pointer;pointer-events:all">
+<rect y="-420" width="100%" height="468" fill="#fff" fill-opacity="0"/>
+<g transform="translate(-66 0)"><rect x="50%" y="7" width="132" height="34" rx="17" fill="${color}"/></g>
+<text x="50%" y="29" text-anchor="middle" font-size="14" fill="white">${hint}　⌄</text>
+<animate attributeName="opacity" to="0" begin="click" dur=".15s" fill="freeze"/>
+</g></svg>`
+  return `<section data-yz-fold="1" style="overflow:hidden;line-height:0">${cover}<section style="min-height:${bar}px">${control}<section style="overflow:hidden;line-height:1.6">${content}</section></section></section>`
+}
+function renderBlock(b: Block, mode: Output, theme?: Theme, clipboard = false): string {
   const w = b.item
-  let html = face(b, mode)
+  if (clipboard && w.kind === 'text' && w.role === 'title' && w.font) {
+    // Use one element for the heading and its spacing. Quotes keep their inner padding.
+    const css = inlineStyle({
+      margin: 0,
+      paddingBottom: b.space + 'px',
+      whiteSpace: 'pre-wrap',
+      font:
+        (w.bold ? 700 : 400) +
+        ' ' +
+        w.size +
+        'px/' +
+        (w.leading ?? 1.85) +
+        ' ' +
+        fonts[w.font].replaceAll(', ', ','),
+      letterSpacing: (w.tracking ?? 0) + 'px',
+      textAlign: w.align,
+      color: w.color,
+    })
+    return `<p style="${css}">${esc(w.content)}</p>`
+  }
+  let html = face(b, mode, clipboard)
   if (w.kind === 'letter' || w.kind === 'expand') {
-    const content = inside(b, theme) + b.children.map((c) => renderBlock(c, mode, theme)).join('')
+    const content =
+      inside(b, theme) + b.children.map((c) => renderBlock(c, mode, theme, clipboard)).join('')
     if (mode === 'interactive') {
       const hint = w.kind === 'letter' ? '拆开来信' : '展开详情'
-      html = `<details><summary style="cursor:pointer;list-style:none;display:block;text-align:center">${html}<span style="display:inline-block;background:${w.color};color:white;font-size:14px;border-radius:22px;padding:8px 26px;margin:12px 0">${hint}　⌄</span></summary>${content}</details>`
+      html = clipboard
+        ? wechatFold(html, hint, w.color, content)
+        : `<details><summary style="cursor:pointer;list-style:none;display:block;text-align:center">${html}<span style="display:inline-block;background:${w.color};color:white;font-size:14px;border-radius:22px;padding:8px 26px;margin:12px 0">${hint}　⌄</span></summary>${content}</details>`
     } else {
       if (mode === 'static') html = w.kind === 'letter' ? '' : plain({ ...w, body: '' })
       html += content
     }
   }
-  return `<section style="padding-bottom:${b.space}px;overflow-wrap:anywhere">${html}</section>`
+  return `<section style="padding-bottom:${b.space}px${clipboard ? '' : ';overflow-wrap:anywhere'}">${html}</section>`
 }
 export function articleBody(a: Article, mode: Output = 'interactive') {
   return a.blocks.map((b) => renderBlock(b, mode, a.theme)).join('')
+}
+
+// Insert photo bytes once, after reshaping tags. A large gallery can contain
+// tens of megabytes of data URLs and several references to the same frame.
+function indexImages(a: Article) {
+  const photos = allPhotos(a)
+  const indexed = replacePhotos(
+    a,
+    photos.map((p, i) => ({ ...p, id: 'm' + i, src: 'yz-photo:' + i })),
+  )
+  function fill(html: string, editable = false) {
+    return html.replace(
+      /(src|href)="yz-photo:(\d+)"/g,
+      (_, attr, i) =>
+        `${attr}="${esc(asset(photos[Number(i)].src))}"` +
+        (editable ? ` data-yz-photo="m${i}"` : ''),
+    )
+  }
+  return { indexed, fill }
+}
+export function wechatBody(a: Article, mode: Output = 'interactive') {
+  const { indexed, fill } = indexImages(a)
+  const html = indexed.blocks.map((b) => renderBlock(b, mode, a.theme, true)).join('')
+  // SVG is inline in HTML. Its namespace is implicit. Only shorten our generated
+  // tags, never text, user-supplied attributes or embedded picture data.
+  const body = html
+    .replaceAll('<svg xmlns="http://www.w3.org/2000/svg"', '<svg')
+    .replaceAll(
+      'style="display:block;width:100%;overflow:hidden;font-family:sans-serif" >',
+      'style="display:block;overflow:hidden;font-family:sans-serif">',
+    )
+    .replaceAll('<rect x="0" y="0" ', '<rect ')
+    .replaceAll('<image x="0" y="0" ', '<image ')
+    .replaceAll(' rx="0"/>', '/>')
+    .replaceAll('<text text-anchor="middle" ', '<text ')
+    .replaceAll(' font-weight="400">', '>')
+    .replaceAll('<svg ', '<svg text-anchor="middle" ')
+    .replace(/>\n +</g, '><')
+  return `<section data-yz-body="1" style="overflow-wrap:anywhere">${fill(body)}</section>`
 }
 export function fullArticle(a: Article, mode: Output = 'interactive') {
   const title = a.theme ? `color:${a.theme.accent};font-family:${fonts[a.theme.font]};` : ''
@@ -262,16 +374,9 @@ export function fullArticle(a: Article, mode: Output = 'interactive') {
 export function standalone(a: Article) {
   // Store only editable settings. Reference the actual rendered images instead of
   // duplicating base64 bytes, filenames, account links or draft identifiers.
-  const photos = allPhotos(a)
-  const indexed = replacePhotos(
-    a,
-    photos.map((p, i) => ({ ...p, id: 'm' + i, src: 'yz-photo:' + i })),
-  )
+  const { indexed, fill } = indexImages(a)
   const settings = esc(JSON.stringify(structure(indexed)))
-  const body = fullArticle(indexed).replace(
-    /(src|href)="yz-photo:(\d+)"/g,
-    (_, attr, i) => `${attr}="${esc(asset(photos[Number(i)].src))}" data-yz-photo="m${i}"`,
-  )
+  const body = fill(fullArticle(indexed), true)
   return `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(a.title)}</title><meta name="yuezhi-article-v1" content="${settings}"><style>${foldStyles}</style><body style="margin:28px auto;padding:0 16px;font:16px/1.6 sans-serif;max-width:540px;color:#202026;overflow-wrap:anywhere">${body}</body></html>`
 }
 
@@ -287,18 +392,14 @@ const fillLayer = 'width:100%;height:100%;display:block;'
 function layerPhoto(p: Picture, fit = false) {
   return `<img alt="图层图片" src="${esc(asset(p.src))}" style="${fillLayer}object-fit:${fit ? 'contain' : 'cover'};object-position:${p.x}% ${p.y}%;"/>`
 }
-function layerAlbum(w: Work, carousel: boolean, aspect: number) {
+function layerAlbum(w: Work, carousel: boolean, aspect: number, clipboard: boolean) {
   const n = w.photos.length
   if (!n) return ''
   // Use local SVG coordinates. Percentage animations can resolve to zero inside
   // a closed letter or before the underlying image finishes loading.
   const height = +(360 / aspect).toFixed(4)
   const cell = carousel ? 360 : 144
-  const extra = carousel ? 1 : Math.ceil(360 / cell)
-  const sequence = [...w.photos, ...Array.from({ length: extra }, (_, i) => w.photos[i % n])]
-  const frames = sequence
-    .map((p, i) => picture(p, i * cell, 0, carousel ? cell : cell - 4, height, w.fit))
-    .join('')
+  const frames = loopFrames(w, 0, height, cell, carousel ? cell : cell - 4, clipboard)
   const at = (i: number) => (w.reverse ? i - n : -i) * cell + ' 0'
   const motion = carousel
     ? Array.from({ length: n }, (_, i) => [at(i), at(i)])
@@ -312,7 +413,13 @@ function layerAlbum(w: Work, carousel: boolean, aspect: number) {
     : [0, 1]
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 ${height}" width="100%" height="100%" preserveAspectRatio="none" style="${fillLayer}overflow:hidden"><g>${frames}<animateTransform attributeName="transform" type="translate" values="${motion.join(';')}" keyTimes="${times.map((t) => +t.toFixed(5)).join(';')}" dur="${n * w.speed}s" repeatCount="indefinite"/></g></svg>`
 }
-export function layerMarkup(l: Layer, aspect: number, editing = false, expanded = false): string {
+export function layerMarkup(
+  l: Layer,
+  aspect: number,
+  editing = false,
+  expanded = false,
+  clipboard = false,
+): string {
   const d = l.data
   switch (d.kind) {
     case 'caption': {
@@ -327,10 +434,17 @@ export function layerMarkup(l: Layer, aspect: number, editing = false, expanded 
     case 'hotspot': {
       const button = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 56" style="${fillLayer}">${rect(5, 4, 190, 48, d.color, 24)}${label(d.text, 100, 35, 18, 'white', 600)}</svg>`
       if (expanded) return layerPhoto(d.photo)
+      if (clipboard) {
+        const h = +((200 * l.box.height) / (aspect * l.box.width)).toFixed(3)
+        const start = d.invisible
+          ? ''
+          : `<g transform="translate(0 ${(h - 56) / 2})">${rect(5, 4, 190, 48, d.color, 24)}${label(d.text, 100, 35, 18, 'white', 600)}</g>`
+        return `<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" data-yz-hotspot="1" viewBox="0 0 200 ${h}" style="${fillLayer}overflow:hidden"><g ${clickable} aria-label="${esc(d.text)}">${start}<rect width="200" height="${h}" fill="#fff" fill-opacity="0" pointer-events="all"/>${picture(d.photo, 200, 0, 200, h, false)}<animateTransform attributeName="transform" type="translate" from="0 0" to="-200 0" dur=".2s" begin="click" fill="freeze" restart="never"/></g></svg>`
+      }
       return `<details style="${fillLayer}"><summary aria-label="${esc(d.text)}" style="${fillLayer}cursor:pointer;list-style:none;">${d.invisible ? (editing ? '<div style="height:100%;display:grid;place-items:center;background:#6249ee55;color:white;font-size:13px">透明热区</div>' : '') : button}</summary><section style="position:absolute;inset:0;pointer-events:none">${layerPhoto(d.photo)}</section></details>`
     }
     case 'roll':
-      return layerAlbum(d, !!l.carousel, (aspect * l.box.width) / l.box.height)
+      return layerAlbum(d, !!l.carousel, (aspect * l.box.width) / l.box.height, clipboard)
     case 'swipe':
       return `<section style="display:flex;width:100%;height:100%;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;overscroll-behavior-x:contain;scrollbar-width:none">${d.photos.map((p) => `<section style="flex:none;width:100%;height:100%;scroll-snap-align:start">${layerPhoto(p, d.fit)}</section>`).join('')}</section>`
     case 'reveal':
@@ -343,7 +457,7 @@ export function layerMarkup(l: Layer, aspect: number, editing = false, expanded 
       return ''
   }
 }
-function overlayMarkup(w: Work, mode: Output, appearance?: Placement) {
+function overlayMarkup(w: Work, mode: Output, appearance?: Placement, clipboard = false) {
   const flat = mode === 'static'
   const layers = (w.layers ?? [])
     .map((l) => {
@@ -355,14 +469,20 @@ function overlayMarkup(w: Work, mode: Output, appearance?: Placement) {
           return `<img src="${esc(asset(d.photo.src))}" style="width:100%;display:block" alt="插图"/>`
         return `<p>${esc(d.text)}</p>`
       }
-      return `<section style="position:absolute;left:${x}%;top:${y}%;width:${width}%;height:${height}%;overflow:hidden;${inlineStyle(layerStyle(l))};isolation:isolate">${layerMarkup(l, overlayAspect(w), false, mode === 'expanded')}</section>`
+      if (clipboard) {
+        const aspect = overlayAspect(w)
+        const ratio = +((aspect * width) / height).toFixed(6)
+        const top = +((y - 100) / aspect).toFixed(5)
+        return `<section style="display:flex;height:0;align-items:flex-start;overflow:visible"><section data-yz-box="${x},${y},${width},${height}" style="flex:none;width:${width}%;min-width:0;aspect-ratio:${ratio};margin-left:${x}%;margin-top:${top}%;overflow:hidden;transform:translate(0,0);${inlineStyle(layerStyle(l))}">${layerMarkup(l, aspect, false, mode === 'expanded', true)}</section></section>`
+      }
+      return `<section style="position:absolute;left:${x}%;top:${y}%;width:${width}%;height:${height}%;overflow:hidden;${inlineStyle(layerStyle(l))};isolation:isolate">${layerMarkup(l, overlayAspect(w), false, mode === 'expanded', clipboard)}</section>`
     })
     .join('')
   const content = baseMarkup(w.photos[0], flat) + layers
   const body = flat
     ? content
     : framed(
-        `<section style="position:relative;width:100%;overflow:hidden;isolation:isolate;line-height:0">${content}</section>`,
+        `<section ${clipboard ? 'data-yz-overlay="1" ' : ''}style="${clipboard ? '' : 'position:relative;'}width:100%;overflow:hidden;isolation:isolate;line-height:0">${content}</section>`,
         appearance,
       )
   return (

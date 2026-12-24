@@ -1,5 +1,5 @@
 import { allPhotos, type Article } from './article'
-import { articleBody } from './effects'
+import { wechatBody } from './effects'
 import { type Picture } from './model'
 import { prepareCover, prepareWechat } from './wechatImages'
 import { inlineArticle, withLinks } from './wechatCopy'
@@ -66,7 +66,7 @@ export function draftIssue({ work, title, author, digest, cover, last, mode }: D
   if ((cover === 'previous' && !last) || (typeof cover === 'number' && !photos[cover]))
     return '请选择或上传一张封面。'
   // Check the shortest possible HTML before uploading any images. Check again with the real URLs.
-  const html = articleBody(
+  const html = wechatBody(
     withLinks(
       work,
       photos.map(() => 'https://mmbiz.qpic.cn/'),
@@ -90,7 +90,7 @@ export async function syncDraft(
     local,
     signal,
     (i, n) => progress('正在处理图片 ' + (i + 1) + ' / ' + n),
-    true,
+    'upload',
   )
   const photos = allPhotos(doc)
   const coverSrc =
@@ -99,21 +99,8 @@ export async function syncDraft(
       : typeof cover === 'number'
         ? photos[cover].src
         : await prepareCover(cover, signal)
-  const uploaded = new Map<string, string>()
-  const unique = new Set(photos.map((p) => p.src))
-  for (const src of unique) {
-    signal.throwIfAborted()
-    progress('正在上传正文图片 ' + (uploaded.size + 1) + ' / ' + unique.size)
-    const result = await wxRequest<{ url: string }>('image', { appid, src }, signal)
-    uploaded.set(src, result.url)
-  }
-  const content = articleBody(
-    withLinks(
-      doc,
-      photos.map((p) => uploaded.get(p.src)!),
-    ),
-    mode,
-  )
+  const links = await uploadWechatImages(doc, appid, signal, progress)
+  const content = wechatBody(withLinks(doc, links), mode)
   if (overLimit(content))
     throw Error('插入微信图片地址后正文过长，请减少组件或改用静态图文。尚未写入草稿。')
   let thumb = last?.cover
@@ -142,4 +129,23 @@ export async function syncDraft(
   } catch {
     return false
   }
+}
+
+// Both actions receive prepared copies. Upload each unique file only once.
+export async function uploadWechatImages(
+  doc: Article,
+  appid: string,
+  signal: AbortSignal,
+  progress: (message: string) => void,
+) {
+  const photos = allPhotos(doc)
+  const uploaded = new Map<string, string>()
+  const unique = new Set(photos.map((p) => p.src))
+  for (const src of unique) {
+    signal.throwIfAborted()
+    progress('正在上传正文图片 ' + (uploaded.size + 1) + ' / ' + unique.size)
+    const result = await wxRequest<{ url: string }>('image', { appid, src }, signal)
+    uploaded.set(src, result.url.replace(/^http:/, 'https:'))
+  }
+  return photos.map((p) => uploaded.get(p.src)!)
 }

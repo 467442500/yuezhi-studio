@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "title": "跃纸 · 公众号粘贴检查",
+  "theme": "山野手记",
+  "blocks": [
+    { "kind": "text", "role": "title", "content": "01　正文、分隔线和单图" },
+    { "kind": "text", "content": "这是开头。下一行应有一条细线，下面是一张海滩照片。" },
+    { "kind": "divider" },
+    { "kind": "image", "photo": "beach", "caption": "01 · 海滩" },
+    { "kind": "text", "role": "title", "content": "02　滚动相册" },
+    { "kind": "roll", "photos": ["lake", "town", "mountain", "sea"], "speed": 2 },
+    { "kind": "text", "role": "title", "content": "03　左右滑动相册" },
+    { "kind": "swipe", "photos": ["beach", "town", "sea"] },
+    { "kind": "text", "role": "title", "content": "04　点击揭晓" },
+    { "kind": "reveal", "question": "湖面倒映着什么？", "answer": "答案 04 · 山峰和天空。" },
+    { "kind": "text", "role": "title", "content": "05　二选一问答" },
+    {
+      "kind": "quiz",
+      "quiz": "下一站想去哪里？",
+      "options": ["山里", "海边"],
+      "feedback": ["05 A · 一起去爬山。", "05 B · 去听海浪。"]
+    },
+    { "kind": "text", "role": "title", "content": "06　拆信和内嵌问答" },
+    {
+      "kind": "letter",
+      "to": "远方的朋友",
+      "text": "正文 06 · 愿你一路顺风。",
+      "sender": "寄信人",
+      "children": [
+        {
+          "kind": "reveal",
+          "question": "这封信里还有什么？",
+          "answer": "06 · 这是藏在信里的回答。"
+        }
+      ]
+    },
+    { "kind": "text", "role": "title", "content": "07　点击展开详情" },
+    { "kind": "expand", "photo": "mountain", "body": "正文 07 · 周六上午九点出发。" },
+    { "kind": "text", "role": "title", "content": "08　电视机里自动轮播" },
+    {
+      "kind": "overlay",
+      "layers": [{ "kind": "carousel", "photos": ["lake", "town", "mountain"], "speed": 2 }]
+    },
+    { "kind": "text", "role": "title", "content": "09　海报、文字、贴图和点击换图" },
+    {
+      "kind": "overlay",
+      "photo": "sea",
+      "layers": [
+        {
+          "kind": "caption",
+          "text": "海边见",
+          "box": { "x": 6, "y": 10, "width": 48, "height": 21 }
+        },
+        {
+          "kind": "sticker",
+          "photo": "town",
+          "mask": "oval",
+          "box": { "x": 68, "y": 7, "width": 24, "height": 36 }
+        },
+        {
+          "kind": "hotspot",
+          "photo": "lake",
+          "text": "湖边的风景",
+          "box": { "x": 24, "y": 51, "width": 52, "height": 44 }
+        }
+      ]
+    },
+    { "kind": "text", "role": "note", "content": "检查结束 · 最后一行" }
+  ]
+}

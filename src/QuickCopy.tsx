@@ -10,7 +10,17 @@ import {
 import type { Article } from './article'
 import { forClipboard, writeArticle } from './wechatCopy'
 
-export function QuickCopy({ work, invalid }: { work: Article; invalid: string }) {
+export function QuickCopy({
+  work,
+  invalid,
+  sync,
+  settings,
+}: {
+  work: Article
+  invalid: string
+  sync: () => void
+  settings: () => void
+}) {
   const [status, setStatus] = useState<'idle' | 'pending' | 'copied' | 'failed'>('idle')
   const [message, setMessage] = useState('')
   const operation = useRef<AbortController | null>(null)
@@ -44,7 +54,7 @@ export function QuickCopy({ work, invalid }: { work: Article; invalid: string })
       <button
         className="primary quick-copy"
         disabled={!!invalid || busy}
-        onClick={copy}
+        onClick={() => copy()}
         aria-label="复制整篇到公众号"
         title={invalid || '一次复制全部正文、图片和互动，标题与署名在公众号另填'}
       >
@@ -72,7 +82,26 @@ export function QuickCopy({ work, invalid }: { work: Article; invalid: string })
             {status === 'copied' ? (
               <>
                 <strong>已复制整篇正文</strong>
-                <p>粘贴到公众号正文区，另填标题、署名并设置封面。保存后请用手机检查图片和互动。</p>
+                <p>请粘贴到公众号正文区，另填标题、署名和封面。若互动丢失，可试用插件同步。</p>
+                <button
+                  className="text-btn"
+                  onClick={() => {
+                    setStatus('idle')
+                    settings()
+                  }}
+                >
+                  互动导出设置
+                </button>
+                <button
+                  data-yz-sync=""
+                  className="text-btn"
+                  onClick={() => {
+                    setStatus('idle')
+                    sync()
+                  }}
+                >
+                  插件同步整篇
+                </button>
                 <a href="https://mp.weixin.qq.com/" target="_blank" rel="noreferrer">
                   打开公众号后台 <ExternalLink size={13} />
                 </a>

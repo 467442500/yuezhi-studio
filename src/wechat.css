@@ -1,3 +1,47 @@
+.plugin-dialog .wx-account small {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+}
+.plugin-dialog .wx-account svg {
+  flex: none;
+}
+.plugin-dialog .wx-account {
+  justify-content: flex-start;
+}
+.plugin-dialog h3 {
+  margin: 20px 0 6px;
+  font-size: 15px;
+}
+.plugin-dialog .wx-explain {
+  margin-top: 16px;
+}
+.edit-bar .plugin-action {
+  color: var(--primary);
+  box-shadow: inset 0 0 0 1px #d9d1ff;
+}
+.wx-account strong {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.draft-dialog .text-btn {
+  margin-top: 10px;
+}
+@media (max-width: 1190px) {
+  .edit-bar .my-work {
+    display: none;
+  }
+}
+@media (max-width: 1060px) {
+  .edit-bar .draft-action {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .edit-bar .plugin-action {
+    display: none;
+  }
+}
 /* Article actions and the optional local WeChat connection. */
 .edit-bar .draft-action {
   color: #117651;
@@ -43,8 +87,7 @@
   margin: -7px -7px 0 auto;
 }
 .copy-notice p,
-.draft-dialog p,
-.wx-more p {
+.draft-dialog p {
   color: #646575;
   font-size: 13px;
   line-height: 1.75;
@@ -62,15 +105,120 @@
   margin-top: 7px;
   font-size: 13px;
 }
+.composer .copy-notice .text-btn {
+  color: var(--primary);
+  padding: 0;
+  margin-right: 16px;
+  font-size: 13px;
+  display: inline-flex;
+  font-weight: 600;
+}
+.compatible-copy {
+  margin: 12px 0 16px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--soft);
+}
+.compatible-copy > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+}
+.compatible-copy .secondary {
+  min-height: 32px;
+  padding: 0 10px;
+  color: var(--primary);
+  font-size: 13px;
+  background: white;
+}
+.compatible-copy p,
+.compatible-copy .compatible-files {
+  margin: 7px 0 0;
+  font-size: 13px;
+}
+.compatible-files summary,
+.compatible-files a {
+  font-weight: 600;
+  color: var(--primary);
+}
+.compatible-files .wx-file {
+  border-color: var(--line);
+  margin-top: 6px;
+}
+.compatible-files .wx-file span {
+  flex: 1;
+}
+.compatible-files img {
+  width: 48px;
+  height: 40px;
+  object-fit: contain;
+  background: white;
+  border-radius: 5px;
+}
 .export-options .primary {
   flex: 1.2;
   padding-inline: 8px;
 }
-.wx-more {
-  text-align: center;
-}
-.wx-more .secondary {
+.export-options .secondary {
   color: #117651;
+  flex: 1.45;
+}
+.export-body .foot-actions,
+.wx-batch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.foot-actions button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.wx-batch textarea,
+.wx-review textarea {
+  min-width: 0;
+  flex: 1 1 100%;
+  padding: 10px;
+  font-size: 13px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  resize: vertical;
+}
+.wx-batch .secondary {
+  font-size: 13px;
+}
+.wx-review textarea,
+.wx-review table {
+  width: 100%;
+  font-size: 13px;
+}
+.wx-review table {
+  margin-top: 10px;
+  border-collapse: collapse;
+  text-align: left;
+}
+.wx-review td,
+.wx-review th {
+  padding: 5px;
+  border-bottom: 1px solid var(--line);
+}
+.wx-review .different,
+.wx-review [role='alert'] {
+  color: #a34213;
+  font-weight: 600;
+}
+@media (max-width: 440px) {
+  .export-options {
+    flex-direction: column;
+  }
+  .export-options .secondary,
+  .export-options .primary {
+    min-height: 40px;
+  }
 }
 .draft-dialog {
   width: min(498px, 94vw);

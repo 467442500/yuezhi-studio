@@ -1,21 +1,54 @@
 import { asset } from './asset'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Download,
   Copy,
   Check,
   Clipboard,
   ExternalLink,
+  RotateCcw,
+  Eye,
   TriangleAlert,
   CloudUpload,
 } from 'lucide-react'
 import { Dialog } from './ui'
+import { PluginButton, inExtension } from './PluginSync'
+import { WechatCheck } from './WechatCheck'
 import { type Picture } from './model'
-import { allPhotos, walk, container, type Article } from './article'
-import { articleBody, standalone } from './effects'
+import { allPhotos, block, walk, container, replacePhotos, type Article } from './article'
+import { wechatBody, standalone } from './effects'
 import { prepareWechat, supported, type WechatExport, type WechatCopy } from './wechatImages'
 
-import { inlineArticle, withLinks, validLink, writeArticle } from './wechatCopy'
+import { localEditor, wxRequest, uploadWechatImages } from './wechatDraft'
+import { matchWechatImages, inlineArticle, withLinks, validLink, writeArticle } from './wechatCopy'
+import { compatibleArticle } from './wechatFallback'
+
+function CompatibleFiles({ doc }: { doc: Article }) {
+  const files = allPhotos(doc)
+    .map((p, i) => ({ p, index: i + 1 }))
+    .filter(({ p }) => p.src.startsWith('data:image/'))
+  if (!files.length) return null
+  return (
+    <details className="compatible-files">
+      <summary>下载兼容版配图（{files.length}）</summary>
+      <p>若粘贴后没有图片，按正文顺序下载缺失的配图，在公众号编辑器中插入。</p>
+      {files.map(({ p, index }) => {
+        const ext = p.src.slice(11, p.src.indexOf(';')).replace('jpeg', 'jpg')
+        const name = '正文配图-' + String(index).padStart(2, '0') + '.' + ext
+        return (
+          <div className="wx-file" key={index}>
+            <img src={p.src} alt="" loading="lazy" />
+            <span>{name}</span>
+            <a href={p.src} download={name} aria-label={'下载' + name}>
+              <Download size={15} />
+              下载
+            </a>
+          </div>
+        )
+      })}
+    </details>
+  )
+}
 
 function CopyReport({ copies }: { copies: WechatCopy[] }) {
   return (
@@ -60,11 +93,13 @@ export function Export({
   work,
   close,
   sync,
+  plugin,
   onSave,
 }: {
   work: Article
   close: () => void
   sync: () => void
+  plugin: () => void
   onSave: (p: Picture[]) => void
 }) {
   const [local, ready] = useState<Article>(),
@@ -76,7 +111,14 @@ export function Export({
       container(block) ||
       (block.item.kind === 'overlay' && block.item.layers?.some((l) => l.data.kind === 'hotspot')),
   )
+  const [preview, setPreview] = useState(false)
+  const [reset, replay] = useState(0)
+  const [notice, setNotice] = useState('')
   const [flatten, setFlatten] = useState(false)
+  const [compatible, setCompatible] = useState<Article>()
+  const [converting, report] = useState('')
+  const operation = useRef<AbortController | null>(null)
+  useEffect(() => () => operation.current?.abort(), [])
   const [links, update] = useState(pictures.map((p) => p.wx || ''))
   useEffect(() => {
     const controller = new AbortController()
@@ -115,7 +157,7 @@ export function Export({
   const candidate = local && external ? withLinks(local, links) : prepared?.doc
   const mode = flatten ? 'expanded' : 'interactive'
   // An offline HTML file embeds images. The draft API counts HTML with hosted URLs.
-  const html = candidate && external ? articleBody(candidate, mode) : ''
+  const html = candidate && external ? wechatBody(candidate, mode) : ''
   const htmlSize = [...html].length
   const tooLarge = htmlSize >= 20000 || new Blob([html]).size >= 1000000
   const issues =
@@ -124,43 +166,166 @@ export function Export({
           supported(p) ? [] : ['第 ' + (i + 1) + ' 张 · ' + p.name],
         )
       : []
-  async function copy(type: 'interactive' | 'static' | 'source') {
-    if (!candidate) return
+  async function copy(type: 'interactive' | 'static' | 'source' | 'compatible') {
+    if (!candidate || converting) return
     setCopied('')
     error('')
+    const controller = new AbortController()
+    operation.current = controller
+    const { signal } = controller
     try {
-      if (type === 'source') await navigator.clipboard.writeText(articleBody(candidate, mode))
+      if (type === 'compatible') {
+        const localInput = replacePhotos(
+          work,
+          pictures.map((p, i) => ({ ...p, wx: links[i].trim() })),
+        )
+        const ready =
+          compatible ??
+          compatibleArticle(localInput, signal, report).then((doc) => {
+            if (!signal.aborted) setCompatible(doc)
+            return doc
+          })
+        await writeArticle(ready, 'static')
+      } else if (type === 'source') await navigator.clipboard.writeText(wechatBody(candidate, mode))
       else await writeArticle(candidate, type === 'static' ? 'static' : mode)
+      if (signal.aborted) return
       setCopied(type)
       if (external && links.length && links.some((url, i) => url !== pictures[i].wx)) {
         onSave(pictures.map((p, i) => (links[i] ? { ...p, wx: links[i].trim() } : p)))
       }
-    } catch {
-      error('复制没有成功。请允许访问剪贴板，或下载整篇网页。')
+    } catch (e) {
+      if (!signal.aborted)
+        error(
+          e instanceof Error && type === 'compatible'
+            ? e.message
+            : '复制没有成功。请允许访问剪贴板，或下载整篇网页。',
+        )
+    } finally {
+      if (!signal.aborted) report('')
     }
   }
+  function setLinks(next: string[], message = '') {
+    update(next)
+    setNotice(message)
+    setCopied('')
+    setCompatible(undefined)
+    error('')
+  }
+  async function copyPhotos() {
+    if (!local || converting) return
+    const controller = new AbortController()
+    operation.current = controller
+    const { signal } = controller
+    setNotice('')
+    setCopied('')
+    report('正在整理配图…')
+    try {
+      // Deduplicate before transcoding so two originals that happen to compress
+      // to the same bytes still line up with the importer's source order.
+      const unique = new Map(allPhotos(local).map((p) => [p.src, p]))
+      const sheet = {
+        ...local,
+        blocks: [...unique.values()].map((photo) => block({ kind: 'image', photo, caption: '' })),
+      }
+      const prepared = prepareWechat(sheet, signal, () => {}, 'upload')
+      await writeArticle(
+        prepared.then((result) => result.doc),
+        'static',
+      )
+      if (!signal.aborted)
+        setNotice(
+          '已复制 ' + unique.size + ' 张配图。请粘贴到空白正文，等微信处理完图片，再一起复制回来。',
+        )
+    } catch (e) {
+      if (!signal.aborted) setNotice(e instanceof Error ? e.message : '复制配图失败，请重试。')
+    } finally {
+      if (!signal.aborted) report('')
+    }
+  }
+  async function upload() {
+    if (!local || converting) return
+    const controller = new AbortController()
+    operation.current = controller
+    const { signal } = controller
+    setNotice('')
+    setCopied('')
+    report('正在读取本机配置…')
+    try {
+      const { appid } = await wxRequest<{ appid: string }>('status', {}, signal)
+      if (!appid)
+        throw Error(
+          '本机尚未配置公众号。可运行 npm run wechat:setup 配置，或直接粘贴微信图片地址。',
+        )
+      if (
+        signal.aborted ||
+        !window.confirm(
+          '将正文配图上传到本机公众号（尾号 ' +
+            appid.slice(-4) +
+            '）并替换下方地址？只上传配图，不发送文章文字、不设封面、不创建草稿。',
+        )
+      )
+        return
+      const { doc } = await prepareWechat(
+        local,
+        signal,
+        (i, n) => report('正在处理图片 ' + (i + 1) + ' / ' + n),
+        'upload',
+      )
+      const next = await uploadWechatImages(doc, appid, signal, report)
+      if (!signal.aborted) setLinks(next, '已上传配图。核对后点「复制互动正文」即可使用这些地址。')
+    } catch (e) {
+      if (!signal.aborted) setNotice(e instanceof Error ? e.message : '上传失败，请重试。')
+    } finally {
+      if (!signal.aborted) report('')
+    }
+  }
+  // Preview only artwork from our own document. Never mount incoming clipboard
+  // fragments or request external image URLs for a local preview.
+  if (preview && local)
+    return (
+      <Dialog title="微信互动版试读" onClose={() => setPreview(false)} size="reader">
+        <div className="reader-actions">
+          <span>本地试读 · 点击可体验</span>
+          <button onClick={() => replay(reset + 1)}>
+            <RotateCcw size={15} />
+            重新体验
+          </button>
+        </div>
+        <div
+          className="reader-body"
+          key={reset}
+          dangerouslySetInnerHTML={{ __html: wechatBody(prepared?.doc ?? local, mode) }}
+        />
+        <p className="sub">试读使用本机配图。请在微信手机预览中核对最终效果。</p>
+        <button className="secondary wide" onClick={() => setPreview(false)}>
+          返回导出
+        </button>
+      </Dialog>
+    )
   return (
     <Dialog title="导出整篇文章" onClose={close} size="export-dialog">
       <div className="export-body">
-        <h3>复制整篇正文到公众号</h3>
+        <h3>保留互动，导出整篇正文</h3>
         <p>
-          两种方式都包含全部图文。互动版保留嵌套效果，静态版展开内容。标题、署名和封面需在微信另填。
+          用插件选择已打开的公众号图文页，直接写入标题、署名和互动正文，无需配置接口。普通复制仅包含正文，保存后请用手机预览。
         </p>
         <div className="export-options">
-          {(['interactive', 'static'] as const).map((type, i) => (
-            <button
-              key={type}
-              className={i ? 'secondary' : 'primary'}
-              disabled={!candidate}
-              onClick={() => copy(type)}
-            >
-              {copied === type ? <Check /> : <Clipboard />}
-              {copied === type ? '已复制' : i ? '复制静态图文' : '复制互动正文'}
-            </button>
-          ))}
+          <button
+            className="primary"
+            disabled={!candidate || !!converting}
+            onClick={() => copy('interactive')}
+          >
+            {copied === 'interactive' ? <Check /> : <Clipboard />}
+            {copied === 'interactive' ? '已复制' : '复制互动正文'}
+          </button>
+          <PluginButton open={plugin} invalid={converting} />
         </div>
         <div className="foot-actions">
-          <button disabled={!candidate} onClick={() => copy('source')}>
+          <button disabled={!local || !!converting} onClick={() => setPreview(true)}>
+            <Eye size={15} />
+            试读互动版
+          </button>
+          <button disabled={!candidate || !!converting} onClick={() => copy('source')}>
             <Copy size={15} />
             {copied === 'source' ? '已复制源码' : '复制 HTML 源码'}
           </button>
@@ -170,9 +335,16 @@ export function Export({
           </a>
         </div>
         <div role="status">
-          {copied && '已写入剪贴板，请到目标位置粘贴。'}
+          {converting || (copied && '已写入剪贴板，请到目标位置粘贴。')}
           {problem}
         </div>
+        <WechatCheck key={String(flatten)} work={work} expanded={flatten} />
+        {!inExtension && (
+          <button className="text-btn" disabled={!!converting} onClick={sync}>
+            <CloudUpload size={16} />
+            同步到公众号草稿箱
+          </button>
+        )}
         {hasFold && (
           <label className="wx-flat">
             <input
@@ -183,29 +355,61 @@ export function Export({
                 setCopied('')
               }}
             />
-            复制时直接展开所有层级，保留内部互动
-            <p>若微信过滤了折叠结构，可勾选后再复制。下载的网页仍可展开和收起。</p>
+            直接展开信件、详情和换图热区
+            <p>仅本次导出使用。相册、问答和揭晓仍可互动，原稿和下载的网页保持不变。</p>
           </label>
         )}
         {links.length > 0 && (
           <details>
             <summary>使用微信图片地址（选填）</summary>
             <p>
-              已有对应的微信正文图片地址时，可按顺序填入，全部有效后用于复制。下载始终使用内嵌照片。
+              没有接口权限也可以试试。先把配图粘贴到微信空白正文，等图片上传完成，按原顺序一起复制到下方。已有地址也可每行粘贴一个。核对后点「复制互动正文」保存地址。
             </p>
+            <div className="wx-batch">
+              <button className="secondary" disabled={!local || !!converting} onClick={copyPhotos}>
+                复制去重配图
+              </button>
+              {localEditor && (
+                <button className="secondary" disabled={!local || !!converting} onClick={upload}>
+                  上传配图到微信
+                </button>
+              )}
+              <textarea
+                aria-label="批量粘贴微信图片"
+                rows={2}
+                placeholder="在这里粘贴微信图片或多行地址"
+                disabled={!!converting}
+                value=""
+                onChange={() => {}}
+                onPaste={(e) => {
+                  e.preventDefault()
+                  try {
+                    const matched = matchWechatImages(
+                      work,
+                      e.clipboardData.getData('text/html'),
+                      e.clipboardData.getData('text/plain'),
+                    )
+                    setLinks(matched, '已匹配 ' + matched.length + ' 个位置，请核对图片顺序。')
+                  } catch (e) {
+                    setNotice(e instanceof Error ? e.message : '无法识别图片。')
+                  }
+                }}
+              />
+            </div>
+            {notice && <p role="status">{notice}</p>}
             {links.map((s, i) => (
               <label className="address" key={i}>
                 <img src={asset(pictures[i].src)} alt={'照片 ' + (i + 1)} />
                 <input
                   type="url"
                   aria-label={'图片地址 ' + (i + 1)}
+                  disabled={!!converting}
                   value={s}
                   placeholder="https://mmbiz.qpic.cn/…"
                   onChange={(e) => {
                     const l = [...links]
                     l[i] = e.target.value
-                    update(l)
-                    setCopied('')
+                    setLinks(l)
                   }}
                 />
               </label>
@@ -255,13 +459,30 @@ export function Export({
           </div>
         )}
         <hr />
-        <div className="wx-more">
-          <button className="secondary wide" onClick={sync}>
-            <CloudUpload />
-            同步到公众号草稿箱
-          </button>
-          <p>可选。首次使用需在本机配置公众号，支持同步标题、署名和封面。</p>
-        </div>
+        <section className="compatible-copy">
+          <div>
+            <strong>备用图文 · 无点击互动</strong>
+            <button
+              className="secondary"
+              disabled={!candidate || !!converting}
+              onClick={() => copy('static')}
+            >
+              {copied === 'static' ? '已复制静态图文' : '复制静态图文'}
+            </button>
+            <button
+              className="secondary"
+              disabled={!candidate || !!converting}
+              onClick={() => copy('compatible')}
+            >
+              {copied === 'compatible' ? '已复制兼容版' : '复制兼容版'}
+            </button>
+          </div>
+          <p>
+            静态版直接展示图文。兼容版将轮播转为
+            GIF，图层合成一张图。滑动相册、信件、问答和点击内容直接展开，原作品不变。
+          </p>
+          {compatible && <CompatibleFiles doc={compatible} />}
+        </section>
         <hr />
         <h3>保存完整文章</h3>
         <p>包含标题、署名、正文和所有嵌套互动，下载后可离线阅读。</p>
